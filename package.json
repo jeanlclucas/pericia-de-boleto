@@ -1,0 +1,27 @@
+{
+  "name": "pericia-de-boleto",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Mostra se um boleto em PDF foi alterado e recupera as versões anteriores guardadas no arquivo.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "analisar": "node src/terminal.ts",
+    "test": "node --test \"testes/*.test.ts\"",
+    "tipos": "tsc",
+    "lint": "eslint ."
+  },
+  "dependencies": {
+    "pdfjs-dist": "6.5.438"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "22.20.8",
+    "eslint": "10.17.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0"
+  }
+}
