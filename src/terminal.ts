@@ -2,10 +2,11 @@
 
 import { readFile, stat } from "node:fs/promises";
 
-import { analisar, type Analise } from "./analisar.ts";
+import type { Analise } from "./analisar.ts";
 import type { Mudanca } from "./comparar.ts";
-import { SenhaNecessaria } from "./texto.ts";
-import { ArquivoInvalido, TAMANHO_MAXIMO } from "./versoes.ts";
+import type { Situacao } from "./conferir.ts";
+import { analisarComLimite, type Resposta } from "./limite-node.ts";
+import { TAMANHO_MAXIMO } from "./versoes.ts";
 
 const AVISOS: Record<Analise["avisos"][number], string> = {
   "estrutura-danificada":
@@ -14,7 +15,15 @@ const AVISOS: Record<Analise["avisos"][number], string> = {
     "Há conteúdo depois do fim oficial do documento. Isso acontece em arquivos cortados ou mexidos.",
   "versoes-demais": "O arquivo tem muitas versões. Só as mais novas foram comparadas.",
   "texto-incompleto": "O documento é grande demais, e só o começo foi lido.",
+  "sem-texto": "Este PDF não tem texto. Ele pode ser uma foto, e aí só dá para ler os códigos.",
   "versao-ilegivel": "Uma das versões anteriores não abriu e ficou fora da comparação.",
+};
+
+const SITUACOES: Record<Situacao, string> = {
+  confere: "confere",
+  diverge: "DIVERGE",
+  atencao: "atenção",
+  ausente: "não deu para conferir",
 };
 
 /** O texto vem do PDF. Caracteres de controle poderiam mudar o que o terminal mostra. */
@@ -37,9 +46,9 @@ function descrever(mudanca: Mudanca): string {
   }
 }
 
-function relatorio({ versoes, avisos }: Analise): string {
+function relatorio({ versoes, conferencias, sobrepostos, avisos }: Analise): string {
   const partes: string[] = [];
-  if (versoes.length === 1 && avisos.length === 0) {
+  if (versoes.length === 1 && !avisos.includes("estrutura-danificada")) {
     partes.push(
       "Não há versões anteriores neste arquivo.",
       "Isso não prova que o boleto é verdadeiro: um PDF gerado de novo não guarda o que havia antes.",
@@ -58,6 +67,14 @@ function relatorio({ versoes, avisos }: Analise): string {
     }
     partes.push(...versao.mudancas.map(descrever));
   }
+  for (const { porBaixo, porCima } of sobrepostos) {
+    partes.push("", "Há um texto escrito em cima de outro:");
+    partes.push(`    por baixo: ${limpar(porBaixo)}`, `    por cima:  ${limpar(porCima)}`);
+  }
+  partes.push("", "Conferência do documento atual:");
+  for (const { assunto, situacao, detalhe } of conferencias) {
+    partes.push(`  ${assunto}: ${SITUACOES[situacao]}. ${limpar(detalhe)}`);
+  }
   if (avisos.length > 0) partes.push("", ...avisos.map((aviso) => `Atenção: ${AVISOS[aviso]}`));
   partes.push("", "Antes de pagar, confira no aplicativo do banco o nome de quem vai receber.");
   return partes.join("\n");
@@ -68,13 +85,20 @@ if (!caminho) {
   console.error("Uso: npm run analisar -- arquivo.pdf [senha]");
   process.exit(2);
 }
-try {
-  if ((await stat(caminho)).size > TAMANHO_MAXIMO) {
-    throw new ArquivoInvalido("O arquivo passa de 20 MB.");
+
+async function ler(arquivo: string): Promise<Resposta> {
+  try {
+    if ((await stat(arquivo)).size > TAMANHO_MAXIMO) return { erro: "O arquivo passa de 20 MB." };
+    return await analisarComLimite({ bytes: new Uint8Array(await readFile(arquivo)), senha });
+  } catch {
+    return { erro: "Não consegui abrir este arquivo. Confira o caminho." };
   }
-  console.log(relatorio(await analisar(new Uint8Array(await readFile(caminho)), senha)));
-} catch (erro) {
-  const conhecido = erro instanceof ArquivoInvalido || erro instanceof SenhaNecessaria;
-  console.error(conhecido ? erro.message : "Não consegui ler este arquivo.");
+}
+
+const resposta = await ler(caminho);
+if ("erro" in resposta) {
+  console.error(resposta.erro);
   process.exitCode = 1;
+} else {
+  console.log(relatorio(resposta.analise));
 }

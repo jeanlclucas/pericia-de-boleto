@@ -7,11 +7,13 @@ qpdf e pyHanko). Assim, um erro na leitura não fica escondido por um erro igual
     python testes/exemplos/gerar.py
 """
 
+import binascii
 import datetime
 import io
 from pathlib import Path
 
 import pikepdf
+import pypdfium2
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
@@ -20,8 +22,12 @@ from pyhanko.sign import signers
 from pypdf import PdfReader, PdfWriter
 from pypdf.annotations import FreeText
 from pypdf.generic import NameObject
+from reportlab.graphics import renderPDF
 from reportlab.graphics.barcode.common import I2of5
+from reportlab.graphics.barcode.qr import QrCodeWidget
+from reportlab.graphics.shapes import Drawing
 from reportlab.lib.pagesizes import A4
+from reportlab.lib.utils import ImageReader
 from reportlab.pdfgen import canvas
 
 PASTA = Path(__file__).parent
@@ -59,11 +65,38 @@ VERDADEIRO = codigo_de_barras("1111111111111111111111111", 15000, datetime.date(
 TROCADO = codigo_de_barras("9999999999999999999999999", 15000, datetime.date(2027, 1, 15))
 
 
-def desenhar(c, barras: str, valor: str = "R$ 150,00") -> None:
+def pix(recebedor: str, valor: str = "150.00") -> str:
+    def campo(numero: int, texto: str) -> str:
+        return f"{numero:02d}{len(texto):02d}{texto}"
+
+    chave = "00000000-0000-4000-8000-000000000000"
+    conta = campo(0, "br.gov.bcb.pix") + campo(1, chave)
+    codigo = (
+        campo(0, "01")
+        + campo(26, conta)
+        + campo(52, "0000")
+        + campo(53, "986")
+        + campo(54, valor)
+        + campo(58, "BR")
+        + campo(59, recebedor)
+        + campo(60, "CURITIBA")
+        + campo(62, campo(5, "EXEMPLO"))
+        + "6304"
+    )
+    return f"{codigo}{binascii.crc_hqx(codigo.encode(), 0xFFFF):04X}"
+
+
+def desenhar(
+    c,
+    barras: str,
+    linha: str | None = None,
+    valor: str = "R$ 150,00",
+    qr: str = pix("LOJA FICTICIA LTDA"),
+) -> None:
     c.setFont("Helvetica-Bold", 14)
     c.drawString(50, 760, "BANCO EXEMPLO | 000-0")
     c.setFont("Helvetica", 11)
-    c.drawString(250, 760, linha_digitavel(barras))
+    c.drawString(250, 760, linha_digitavel(linha or barras))
     c.setFont("Helvetica", 10)
     for y, rotulo, texto in (
         (720, "Beneficiário", "Loja Fictícia Ltda"),
@@ -74,6 +107,10 @@ def desenhar(c, barras: str, valor: str = "R$ 150,00") -> None:
         c.drawString(50, y, rotulo)
         c.drawString(230, y, texto)
     I2of5(barras, barWidth=0.8, barHeight=40, checksum=0, bearers=0, quiet=0).drawOn(c, 50, 560)
+    desenho = Drawing(110, 110)
+    desenho.add(QrCodeWidget(qr, barWidth=110, barHeight=110))
+    renderPDF.draw(desenho, c, 430, 625)
+    c.setFont("Helvetica", 10)
     c.drawString(50, 530, "DOCUMENTO FICTÍCIO, SEM VALOR")
 
 
@@ -133,6 +170,36 @@ def assinar(pdf: bytes) -> bytes:
     return saida.getvalue()
 
 
+def remendar(pdf: bytes) -> bytes:
+    """Cobre a linha digitável e o código de barras com um retângulo branco e desenha outros."""
+    remendo = io.BytesIO()
+    c = canvas.Canvas(remendo, pagesize=A4, invariant=1)
+    c.setFillColorRGB(1, 1, 1)
+    c.rect(245, 755, 330, 18, stroke=0, fill=1)
+    c.rect(45, 555, 400, 50, stroke=0, fill=1)
+    c.setFillColorRGB(0, 0, 0)
+    c.setFont("Helvetica", 11)
+    c.drawString(250, 760, linha_digitavel(TROCADO))
+    I2of5(TROCADO, barWidth=0.8, barHeight=40, checksum=0, bearers=0, quiet=0).drawOn(c, 50, 560)
+    c.save()
+    pagina = PdfReader(io.BytesIO(pdf)).pages[0]
+    escritor = PdfWriter()
+    nova = escritor.add_page(pagina)
+    nova.merge_page(PdfReader(io.BytesIO(remendo.getvalue())).pages[0])
+    nova.compress_content_streams()
+    return gravar(escritor)
+
+
+def escanear(pdf: bytes) -> bytes:
+    """Troca a página por uma foto dela, como faz um scanner."""
+    foto = pypdfium2.PdfDocument(pdf)[0].render(scale=200 / 72).to_pil().convert("L").quantize(8)
+    saida = io.BytesIO()
+    c = canvas.Canvas(saida, pagesize=A4, invariant=1)
+    c.drawImage(ImageReader(foto), 0, 0, *A4)
+    c.save()
+    return saida.getvalue()
+
+
 def com_qpdf(pdf: bytes, **opcoes) -> bytes:
     saida = io.BytesIO()
     with pikepdf.open(io.BytesIO(pdf)) as aberto:
@@ -158,6 +225,11 @@ def main() -> None:
         "comprimido-e-alterado": trocar_conteudo(comprimido, adulterado),
         "assinado": assinar(original),
         "anotado": anotar(original),
+        "remendado": remendar(original),
+        "escaneado": escanear(original),
+        "barras-trocadas": boleto(TROCADO, linha=VERDADEIRO),
+        "valor-trocado": boleto(VERDADEIRO, valor="R$ 95,00"),
+        "pix-trocado": boleto(VERDADEIRO, qr=pix("OUTRA PESSOA", valor="950.00")),
         "com-senha": com_qpdf(original, encryption=pikepdf.Encryption(owner=SENHA, user=SENHA)),
     }
     for nome, conteudo in arquivos.items():

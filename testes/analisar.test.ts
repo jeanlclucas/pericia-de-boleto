@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { analisar } from "../src/analisar.ts";
+import { compararVersoes } from "../src/analisar.ts";
 import { comparar, type Mudanca } from "../src/comparar.ts";
 import { SenhaNecessaria, type Linha } from "../src/texto.ts";
 import { ArquivoInvalido } from "../src/versoes.ts";
@@ -23,14 +23,14 @@ const TROCA_DA_LINHA = [
 
 test("mostra só o que foi trocado no boleto", async () => {
   for (const nome of ["alterado", "comprimido-e-alterado", "linearizado-e-alterado"]) {
-    const { versoes, avisos } = await analisar(exemplo(nome));
+    const { versoes, avisos } = await compararVersoes(exemplo(nome));
     assert.deepEqual(versoes.map((versao) => resumir(versao.mudancas)), [undefined, [TROCA_DA_LINHA]], nome);
     assert.deepEqual(avisos, []);
   }
 });
 
 test("compara cada versão com a anterior", async () => {
-  const { versoes } = await analisar(exemplo("alterado-duas-vezes"));
+  const { versoes } = await compararVersoes(exemplo("alterado-duas-vezes"));
   assert.deepEqual(
     versoes.map((versao) => resumir(versao.mudancas)),
     [undefined, [TROCA_DA_LINHA], [["trocado", "R$ 150,00", "R$ 950,00"]]],
@@ -38,25 +38,25 @@ test("compara cada versão com a anterior", async () => {
 });
 
 test("uma assinatura digital não muda o texto", async () => {
-  const { versoes } = await analisar(exemplo("assinado"));
+  const { versoes } = await compararVersoes(exemplo("assinado"));
   assert.deepEqual(versoes[1]?.mudancas, []);
 });
 
 test("mostra o texto de uma anotação colocada por cima", async () => {
-  const { versoes } = await analisar(exemplo("anotado"));
+  const { versoes } = await compararVersoes(exemplo("anotado"));
   assert.deepEqual(resumir(versoes[1]?.mudancas), [["incluido", null, "pago"]]);
 });
 
 test("limite conhecido: um PDF gravado de novo não guarda a versão anterior", async () => {
-  const { versoes } = await analisar(exemplo("alterado-e-regravado"));
+  const { versoes } = await compararVersoes(exemplo("alterado-e-regravado"));
   assert.equal(versoes.length, 1);
   assert.ok(versoes[0]?.texto?.linhas.some((linha) => linha.texto === TROCA_DA_LINHA[2]));
 });
 
 test("pede a senha, recusa a errada e abre com a certa", async () => {
-  await assert.rejects(analisar(exemplo("com-senha")), (erro) => erro instanceof SenhaNecessaria && !erro.senhaErrada);
-  await assert.rejects(analisar(exemplo("com-senha"), "54321"), (erro) => erro instanceof SenhaNecessaria && erro.senhaErrada);
-  const { versoes } = await analisar(exemplo("com-senha"), "12345");
+  await assert.rejects(compararVersoes(exemplo("com-senha")), (erro) => erro instanceof SenhaNecessaria && !erro.senhaErrada);
+  await assert.rejects(compararVersoes(exemplo("com-senha"), "54321"), (erro) => erro instanceof SenhaNecessaria && erro.senhaErrada);
+  const { versoes } = await compararVersoes(exemplo("com-senha"), "12345");
   assert.ok(versoes[0]?.texto?.linhas.some((linha) => linha.texto === "Ana Exemplo"));
 });
 
@@ -64,7 +64,7 @@ test("uma versão antiga ilegível vira aviso e não impede a análise", async (
   const texto = textoDe(exemplo("alterado"));
   const estragado = texto.replace(/\/Root \d/, "/Root 0");
   assert.notEqual(estragado, texto);
-  const { versoes, avisos } = await analisar(bytesDe(estragado));
+  const { versoes, avisos } = await compararVersoes(bytesDe(estragado));
   assert.deepEqual(avisos, ["versao-ilegivel"]);
   assert.equal(versoes[0]?.texto, null);
   assert.ok(versoes[1]?.texto);
@@ -73,7 +73,7 @@ test("uma versão antiga ilegível vira aviso e não impede a análise", async (
 
 test("não muda os bytes recebidos", async () => {
   const bytes = exemplo("alterado");
-  await analisar(bytes);
+  await compararVersoes(bytes);
   assert.deepEqual(bytes, exemplo("alterado"));
 });
 
@@ -90,7 +90,7 @@ test("arquivos estragados ao acaso terminam em resultado ou em erro, sem travar"
     for (let j = 0; j <= sortear(12); j++) bytes[sortear(bytes.length)] = sortear(256);
     if (i % 5 === 0) bytes = bytes.slice(0, sortear(bytes.length));
     try {
-      const { versoes } = await analisar(bytes);
+      const { versoes } = await compararVersoes(bytes);
       assert.ok(versoes.length >= 1);
       lidos++;
     } catch (erro) {
@@ -103,7 +103,10 @@ test("arquivos estragados ao acaso terminam em resultado ou em erro, sem travar"
   assert.ok(lidos > 100, `só ${lidos} arquivos foram lidos`);
 });
 
-const linha = (texto: string, x: number, y: number, pagina = 1): Linha => ({ texto, x, y, pagina });
+const linha = (texto: string, x: number, y: number, pagina = 1): Linha => ({
+  ...{ texto, x, y, pagina },
+  ...{ largura: 50, altura: 10, ordem: 0 },
+});
 
 test("dois valores invertidos de lugar aparecem como duas trocas", () => {
   const antes = [linha("100", 10, 50), linha("900", 10, 20)];

@@ -1,6 +1,11 @@
 /** Lê o texto de um PDF, linha por linha, com a posição de cada linha na página. */
 
-import { getDocument, PasswordResponses, VerbosityLevel } from "pdfjs-dist/legacy/build/pdf.mjs";
+import {
+  getDocument,
+  PasswordResponses,
+  VerbosityLevel,
+  type PDFDocumentProxy,
+} from "pdfjs-dist/legacy/build/pdf.mjs";
 
 export interface Linha {
   pagina: number;
@@ -8,6 +13,10 @@ export interface Linha {
   /** Distância da borda esquerda e da borda de baixo da página, em pontos (1 ponto = 0,35 mm). */
   x: number;
   y: number;
+  largura: number;
+  altura: number;
+  /** Posição na ordem em que a página é desenhada. O que vem depois fica por cima. */
+  ordem: number;
 }
 
 export interface TextoDoPdf {
@@ -28,46 +37,57 @@ export class SenhaNecessaria extends Error {
 /** Um boleto tem uma ou duas páginas. Os limites evitam que um arquivo enorme trave o programa. */
 const PAGINAS_MAXIMAS = 20;
 const LINHAS_MAXIMAS = 4000;
+const PEDACOS_POR_PAGINA = 20_000;
 
 /** Só os campos usados aqui. O pdf.js não publica os tipos das anotações. */
 interface AnotacaoDoPdfjs {
+  subtype?: string;
+  fieldType?: string;
+  hidden?: boolean;
   fieldValue?: unknown;
   contentsObj?: { str?: string };
   rect?: number[];
 }
 
-interface Pedaco {
-  texto: string;
-  x: number;
-  y: number;
-  largura: number;
-  altura: number;
-}
+type Pedaco = Omit<Linha, "pagina">;
 
-/** Junta os pedaços que estão na mesma altura e perto um do outro. */
+/**
+ * Junta os pedaços que estão na mesma altura, um logo depois do outro.
+ *
+ * Um pedaço que começa em cima de outro texto não é a continuação dele. Ele abre uma linha própria,
+ * e assim um remendo não se mistura com o texto que ficou por baixo.
+ */
 function juntarEmLinhas(pedacos: Pedaco[], pagina: number): Linha[] {
-  const ordenados = pedacos.toSorted((a, b) => b.y - a.y || a.x - b.x);
   const alturas: Pedaco[][] = [];
-  for (const pedaco of ordenados) {
-    const atual = alturas.at(-1);
-    if (atual?.[0] && Math.abs(atual[0].y - pedaco.y) < 2) atual.push(pedaco);
+  for (const pedaco of pedacos.toSorted((a, b) => b.y - a.y)) {
+    const grupo = alturas.at(-1);
+    if (grupo?.[0] && grupo[0].y - pedaco.y < 2) grupo.push(pedaco);
     else alturas.push([pedaco]);
   }
 
   const linhas: Linha[] = [];
   for (const grupo of alturas) {
-    let linha: Linha | null = null;
-    let fim = 0;
-    for (const pedaco of grupo.toSorted((a, b) => a.x - b.x)) {
-      const distancia = pedaco.x - fim;
-      if (linha && distancia < pedaco.altura * 1.5) {
-        linha.texto += (distancia > pedaco.altura * 0.15 ? " " : "") + pedaco.texto;
+    const abertas: Linha[] = [];
+    for (const pedaco of grupo.toSorted((a, b) => a.x - b.x || a.ordem - b.ordem)) {
+      const distanciaDe = (linha: Linha) => pedaco.x - (linha.x + linha.largura);
+      // Uma distância grande separa colunas, como "Vencimento" e "Valor". Se dois textos ocupam o
+      // mesmo lugar, o pedaço continua o que foi desenhado mais perto dele na ordem da página.
+      const [continua] = abertas
+        .filter((linha) => {
+          const distancia = distanciaDe(linha);
+          return distancia > -pedaco.altura * 0.3 && distancia < pedaco.altura * 1.5;
+        })
+        .sort((a, b) => Math.abs(a.ordem - pedaco.ordem) - Math.abs(b.ordem - pedaco.ordem));
+      if (continua) {
+        continua.texto += (distanciaDe(continua) > pedaco.altura * 0.15 ? " " : "") + pedaco.texto;
+        continua.largura = pedaco.x + pedaco.largura - continua.x;
+        continua.altura = Math.max(continua.altura, pedaco.altura);
+        continua.ordem = pedaco.ordem;
       } else {
-        // Uma distância grande separa colunas, como "Vencimento" e "Valor".
-        linha = { pagina, texto: pedaco.texto, x: pedaco.x, y: pedaco.y };
+        const linha = { ...pedaco, pagina };
         linhas.push(linha);
+        abertas.push(linha);
       }
-      fim = Math.max(fim, pedaco.x + pedaco.largura);
     }
   }
   return linhas
@@ -75,15 +95,26 @@ function juntarEmLinhas(pedacos: Pedaco[], pagina: number): Linha[] {
     .filter((linha) => linha.texto !== "");
 }
 
-/** Anotações e campos de formulário aparecem na tela, mas não fazem parte do texto da página. */
-function textoDaAnotacao(anotacao: AnotacaoDoPdfjs, pagina: number): Linha | null {
-  const valor = anotacao.fieldValue ?? anotacao.contentsObj?.str;
+/**
+ * Textos colados por cima e campos preenchidos aparecem na tela, mas não fazem parte do texto da
+ * página. Comentários e botões ficam de fora, porque o conteúdo deles não aparece escrito.
+ */
+function textoDaAnotacao(anotacao: AnotacaoDoPdfjs, pagina: number, ordem: number): Linha | null {
+  const campo = anotacao.fieldType === "Tx" || anotacao.fieldType === "Ch";
+  if (anotacao.hidden || !(campo || anotacao.subtype === "FreeText")) return null;
+  const valor = campo ? anotacao.fieldValue : anotacao.contentsObj?.str;
   if (typeof valor !== "string" || valor.trim() === "") return null;
-  const [x = 0, y = 0] = anotacao.rect ?? [];
-  return { pagina, texto: valor.replace(/\s+/g, " ").trim(), x, y };
+  const [x = 0, y = 0, direita = x, topo = y] = anotacao.rect ?? [];
+  const texto = valor.replace(/\s+/g, " ").trim();
+  return { pagina, texto, x, y, largura: direita - x, altura: topo - y, ordem };
 }
 
-export async function lerTexto(bytes: Uint8Array, senha?: string): Promise<TextoDoPdf> {
+/** Abre o PDF, entrega para `usar` e fecha no fim, mesmo se der erro. */
+export async function comPdfAberto<T>(
+  bytes: Uint8Array,
+  senha: string | undefined,
+  usar: (pdf: PDFDocumentProxy) => Promise<T>,
+): Promise<T> {
   const tarefa = getDocument({
     // O pdf.js toma posse da memória que recebe, então ele ganha uma cópia.
     data: bytes.slice(),
@@ -93,28 +124,7 @@ export async function lerTexto(bytes: Uint8Array, senha?: string): Promise<Texto
     verbosity: VerbosityLevel.ERRORS,
   });
   try {
-    const pdf = await tarefa.promise;
-    const linhas: Linha[] = [];
-    for (let pagina = 1; pagina <= Math.min(pdf.numPages, PAGINAS_MAXIMAS); pagina++) {
-      const folha = await pdf.getPage(pagina);
-      const conteudo = await folha.getTextContent();
-      const pedacos: Pedaco[] = [];
-      for (const item of conteudo.items) {
-        if (!("str" in item) || item.str.trim() === "") continue;
-        const [, , c, d, x, y] = item.transform as [number, number, number, number, number, number];
-        pedacos.push({ texto: item.str, x, y, largura: item.width, altura: Math.hypot(c, d) });
-      }
-      linhas.push(...juntarEmLinhas(pedacos, pagina));
-      for (const anotacao of (await folha.getAnnotations()) as AnotacaoDoPdfjs[]) {
-        const linha = textoDaAnotacao(anotacao, pagina);
-        if (linha) linhas.push(linha);
-      }
-    }
-    return {
-      paginas: pdf.numPages,
-      linhas: linhas.slice(0, LINHAS_MAXIMAS),
-      incompleto: pdf.numPages > PAGINAS_MAXIMAS || linhas.length > LINHAS_MAXIMAS,
-    };
+    return await usar(await tarefa.promise);
   } catch (erro) {
     if (erro instanceof Error && erro.name === "PasswordException") {
       const codigo = (erro as Error & { code?: number }).code;
@@ -124,4 +134,40 @@ export async function lerTexto(bytes: Uint8Array, senha?: string): Promise<Texto
   } finally {
     await tarefa.destroy();
   }
+}
+
+export function lerTexto(bytes: Uint8Array, senha?: string): Promise<TextoDoPdf> {
+  return comPdfAberto(bytes, senha, async (pdf) => {
+    const linhas: Linha[] = [];
+    let cortado = false;
+    for (let pagina = 1; pagina <= Math.min(pdf.numPages, PAGINAS_MAXIMAS); pagina++) {
+      const folha = await pdf.getPage(pagina);
+      const conteudo = await folha.getTextContent();
+      const pedacos: Pedaco[] = [];
+      cortado ||= conteudo.items.length > PEDACOS_POR_PAGINA;
+      for (const item of conteudo.items.slice(0, PEDACOS_POR_PAGINA)) {
+        if (!("str" in item) || item.str.trim() === "") continue;
+        const [a, b, c, d, x, y] = item.transform as [number, number, number, number, number, number];
+        pedacos.push({
+          texto: item.str,
+          x,
+          y,
+          // Texto inclinado, como uma marca-d'água, não ocupa uma faixa reta da página.
+          largura: Math.abs(b) < Math.abs(a) * 0.01 ? item.width : 0,
+          altura: Math.hypot(c, d),
+          ordem: pedacos.length,
+        });
+      }
+      linhas.push(...juntarEmLinhas(pedacos, pagina));
+      for (const anotacao of (await folha.getAnnotations()) as AnotacaoDoPdfjs[]) {
+        const linha = textoDaAnotacao(anotacao, pagina, linhas.length + pedacos.length);
+        if (linha) linhas.push(linha);
+      }
+    }
+    return {
+      paginas: pdf.numPages,
+      linhas: linhas.slice(0, LINHAS_MAXIMAS),
+      incompleto: cortado || pdf.numPages > PAGINAS_MAXIMAS || linhas.length > LINHAS_MAXIMAS,
+    };
+  });
 }

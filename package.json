@@ -1,8 +1,8 @@
 {
   "name": "pericia-de-boleto",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Mostra se um boleto em PDF foi alterado e recupera as versões anteriores guardadas no arquivo.",
+  "description": "Mostra se um boleto em PDF foi alterado: recupera versões anteriores e confere se os códigos e o texto combinam.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -15,7 +15,8 @@
     "lint": "eslint ."
   },
   "dependencies": {
-    "pdfjs-dist": "6.5.438"
+    "pdfjs-dist": "6.5.438",
+    "zxing-wasm": "3.1.9"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
