@@ -2,8 +2,13 @@
   "compilerOptions": {
     "target": "ES2023",
     "module": "NodeNext",
-    "lib": ["ES2023", "DOM"],
-    "types": ["node"],
+    "lib": [
+      "ES2023",
+      "DOM"
+    ],
+    "types": [
+      "node"
+    ],
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
@@ -14,5 +19,10 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "testes"]
+  "include": [
+    "src",
+    "testes",
+    "pagina",
+    "*.ts"
+  ]
 }

@@ -1,32 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deflateSync } from "node:zlib";
 
 import { analisarComLimite } from "../src/limite-node.ts";
-import { bytesDe, exemplo, juntar } from "./apoio.ts";
-
-/** Um PDF de uma página com o desenho recebido. */
-function pdfCom(desenho: string): Uint8Array {
-  const conteudo = deflateSync(desenho);
-  const objetos = [
-    bytesDe("<< /Type /Catalog /Pages 2 0 R >>"),
-    bytesDe("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
-    bytesDe("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>"),
-    juntar(
-      bytesDe(`<< /Length ${conteudo.length} /Filter /FlateDecode >>\nstream\n`),
-      new Uint8Array(conteudo),
-      bytesDe("\nendstream"),
-    ),
-  ];
-  let pdf = bytesDe("%PDF-1.4\n");
-  let tabela = "0000000000 65535 f \n";
-  objetos.forEach((objeto, i) => {
-    tabela += `${String(pdf.length).padStart(10, "0")} 00000 n \n`;
-    pdf = juntar(pdf, bytesDe(`${i + 1} 0 obj\n`), objeto, bytesDe("\nendobj\n"));
-  });
-  const fim = `xref\n0 5\n${tabela}trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n${pdf.length}\n%%EOF\n`;
-  return juntar(pdf, bytesDe(fim));
-}
+import { bytesDe, exemplo, pdfCom } from "./apoio.ts";
 
 test("analisa um arquivo normal", async () => {
   const resposta = await analisarComLimite({ bytes: exemplo("com-senha"), senha: "12345" });

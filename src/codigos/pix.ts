@@ -87,3 +87,18 @@ export function procurarPix(texto: string): Pix[] {
     .map((achado) => lerPix(achado[0]))
     .filter((pix) => pix !== null);
 }
+
+/** Mostra só os dados diferentes entre dois códigos, com nomes que a pessoa entende. */
+export function compararPix(antes: Pix, depois: Pix): { dado: string; antes: string; depois: string }[] {
+  const dados = (pix: Pix): Record<string, string> => ({
+    "Chave Pix": pix.chave ?? "",
+    "Endereço da cobrança": pix.endereco ?? "",
+    "Nome de quem recebe": pix.recebedor,
+    Cidade: pix.cidade,
+    "Valor do Pix": pix.centavos === null ? "" : (pix.centavos / 100).toFixed(2).replace(".", ","),
+  });
+  const novos = dados(depois);
+  return Object.entries(dados(antes))
+    .map(([dado, valor]) => ({ dado, antes: valor, depois: novos[dado] ?? "" }))
+    .filter((linha) => linha.antes !== linha.depois);
+}

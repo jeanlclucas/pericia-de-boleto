@@ -65,11 +65,14 @@ VERDADEIRO = codigo_de_barras("1111111111111111111111111", 15000, datetime.date(
 TROCADO = codigo_de_barras("9999999999999999999999999", 15000, datetime.date(2027, 1, 15))
 
 
-def pix(recebedor: str, valor: str = "150.00") -> str:
+CHAVE = "00000000-0000-4000-8000-000000000000"
+OUTRA_CHAVE = "99999999-9999-4999-8999-999999999999"
+
+
+def pix(recebedor: str, valor: str = "150.00", chave: str = CHAVE) -> str:
     def campo(numero: int, texto: str) -> str:
         return f"{numero:02d}{len(texto):02d}{texto}"
 
-    chave = "00000000-0000-4000-8000-000000000000"
     conta = campo(0, "br.gov.bcb.pix") + campo(1, chave)
     codigo = (
         campo(0, "01")
@@ -225,6 +228,9 @@ def main() -> None:
         "comprimido-e-alterado": trocar_conteudo(comprimido, adulterado),
         "assinado": assinar(original),
         "anotado": anotar(original),
+        "qr-alterado": trocar_conteudo(
+            original, boleto(VERDADEIRO, qr=pix("LOJA FICTICIA LTDA", chave=OUTRA_CHAVE))
+        ),
         "remendado": remendar(original),
         "escaneado": escanear(original),
         "barras-trocadas": boleto(TROCADO, linha=VERDADEIRO),

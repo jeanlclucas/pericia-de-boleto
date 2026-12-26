@@ -1,6 +1,6 @@
 /** Desenha as páginas e lê os códigos de barras e QR Codes que aparecem nelas. */
 
-import { OPS, type PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
+import { OPS, type PDFDocumentProxy, type PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 import { comPdfAberto } from "./texto.ts";
 
@@ -26,10 +26,30 @@ interface Tela {
   context: CanvasRenderingContext2D;
 }
 
-const PAGINAS_MAXIMAS = 3;
+export const PAGINAS_DESENHADAS = 3;
 const PIXELS_MAXIMOS = 16_000_000;
 /** As barras mais finas têm menos de 1 ponto. Com 3 ou 4 pixels por ponto elas ficam nítidas. */
 const ESCALAS = [3, 4];
+
+export async function desenhar(
+  pdf: PDFDocumentProxy,
+  folha: PDFPageProxy,
+  escala: number,
+): Promise<ImageData> {
+  const telas = pdf.canvasFactory as FabricaDeTelas;
+  const tamanho = folha.getViewport({ scale: 1 });
+  const maior = Math.sqrt(PIXELS_MAXIMOS / (tamanho.width * tamanho.height));
+  const visao = folha.getViewport({ scale: Math.min(escala, maior) });
+  const largura = Math.max(1, Math.round(visao.width));
+  const altura = Math.max(1, Math.round(visao.height));
+  const tela = telas.create(largura, altura);
+  try {
+    await folha.render({ canvas: tela.canvas, viewport: visao, background: "white" }).promise;
+    return tela.context.getImageData(0, 0, largura, altura);
+  } finally {
+    telas.destroy(tela);
+  }
+}
 
 /**
  * Em um boleto escaneado, a página é uma foto. Desenhar a foto em outro tamanho borra as barras,
@@ -53,26 +73,14 @@ export function lerCodigos(
   leitor: LeitorDeCodigos,
 ): Promise<CodigoNaPagina[]> {
   return comPdfAberto(bytes, senha, async (pdf) => {
-    const telas = pdf.canvasFactory as FabricaDeTelas;
     const achados = new Map<string, CodigoNaPagina>();
-    for (let pagina = 1; pagina <= Math.min(pdf.numPages, PAGINAS_MAXIMAS); pagina++) {
+    for (let pagina = 1; pagina <= Math.min(pdf.numPages, PAGINAS_DESENHADAS); pagina++) {
       const folha = await pdf.getPage(pagina);
-      const tamanho = folha.getViewport({ scale: 1 });
-      const maior = Math.sqrt(PIXELS_MAXIMOS / (tamanho.width * tamanho.height));
-      for (const escala of [...ESCALAS, ...(await escalaDaFoto(folha, tamanho.width))]) {
-        const visao = folha.getViewport({ scale: Math.min(escala, maior) });
-        const largura = Math.max(1, Math.round(visao.width));
-        const altura = Math.max(1, Math.round(visao.height));
-        const tela = telas.create(largura, altura);
-        try {
-          await folha.render({ canvas: tela.canvas, viewport: visao, background: "white" }).promise;
-          const imagem = tela.context.getImageData(0, 0, largura, altura);
-          // Os dois tamanhos podem achar códigos diferentes, então os resultados se somam.
-          for (const { tipo, conteudo } of await leitor(imagem)) {
-            achados.set(`${tipo}:${conteudo}`, { tipo, conteudo, pagina });
-          }
-        } finally {
-          telas.destroy(tela);
+      const { width } = folha.getViewport({ scale: 1 });
+      for (const escala of [...ESCALAS, ...(await escalaDaFoto(folha, width))]) {
+        // Os tamanhos podem achar códigos diferentes, então os resultados se somam.
+        for (const { tipo, conteudo } of await leitor(await desenhar(pdf, folha, escala))) {
+          achados.set(`${tipo}:${conteudo}`, { tipo, conteudo, pagina });
         }
       }
     }

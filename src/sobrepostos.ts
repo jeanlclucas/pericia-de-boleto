@@ -9,8 +9,8 @@ import type { Linha } from "./texto.ts";
 
 export interface Sobreposicao {
   pagina: number;
-  porBaixo: string;
-  porCima: string;
+  porBaixo: Linha;
+  porCima: Linha;
 }
 
 /**
@@ -38,7 +38,7 @@ export function procurarSobrepostos(todas: Linha[]): Sobreposicao[] {
       // Alguns programas desenham o mesmo texto duas vezes para parecer negrito.
       if (a.texto.includes(b.texto) || b.texto.includes(a.texto)) continue;
       const [baixo, cima] = a.ordem < b.ordem ? [a, b] : [b, a];
-      achados.push({ pagina: a.pagina, porBaixo: baixo.texto, porCima: cima.texto });
+      achados.push({ pagina: a.pagina, porBaixo: baixo, porCima: cima });
     }
   });
   return achados;

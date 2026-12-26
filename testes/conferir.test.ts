@@ -45,12 +45,12 @@ test("percebe só a parte que foi trocada", async () => {
 test("acha o texto antigo por baixo de um remendo, sem versão anterior no arquivo", async () => {
   const { versoes, sobrepostos } = await analisar(exemplo("remendado"), leitorNode);
   assert.equal(versoes.length, 1);
-  assert.deepEqual(sobrepostos, [
-    {
-      pagina: 1,
-      porBaixo: "00091.11113 11111.111115 11111.111115 8 16920000015000",
-      porCima: "00099.99996 99999.999990 99999.999990 3 16920000015000",
-    },
+  assert.deepEqual(sobrepostos.map((s) => [s.pagina, s.porBaixo.texto, s.porCima.texto]), [
+    [
+      1,
+      "00091.11113 11111.111115 11111.111115 8 16920000015000",
+      "00099.99996 99999.999990 99999.999990 3 16920000015000",
+    ],
   ]);
 });
 
@@ -67,6 +67,19 @@ test("em uma foto, lê os códigos e avisa que não há texto", async () => {
     ["Valor do Pix", "confere"],
     ["Recebedor do Pix", "ausente"],
   ]);
+});
+
+test("percebe um QR Code trocado mesmo quando tudo combina e o texto é o mesmo", async () => {
+  const { versoes, conferencias, codigosTrocados } = await analisar(exemplo("qr-alterado"), leitorNode);
+  assert.deepEqual(versoes[1]?.mudancas, []);
+  assert.ok(conferencias.every((c) => c.situacao === "confere"));
+  assert.equal(codigosTrocados.length, 1);
+  assert.equal(codigosTrocados[0]?.tipo, "qr");
+  assert.notDeepEqual(codigosTrocados[0].antes, codigosTrocados[0].depois);
+});
+
+test("uma assinatura não muda os códigos", async () => {
+  assert.deepEqual((await analisar(exemplo("assinado"), leitorNode)).codigosTrocados, []);
 });
 
 test("limite conhecido: um boleto falso, mas coerente, passa na conferência", async () => {

@@ -5,7 +5,7 @@
 
 import { comparar, type Mudanca } from "./comparar.ts";
 import { conferir, type Conferencia } from "./conferir.ts";
-import { lerCodigos, type LeitorDeCodigos } from "./imagens.ts";
+import { lerCodigos, type CodigoNaPagina, type LeitorDeCodigos } from "./imagens.ts";
 import { procurarSobrepostos, type Sobreposicao } from "./sobrepostos.ts";
 import { lerTexto, type TextoDoPdf } from "./texto.ts";
 import { recuperar, separarVersoes, type Aviso, type Versao } from "./versoes.ts";
@@ -22,14 +22,25 @@ export interface Historico {
   avisos: (Aviso | "versoes-demais" | "texto-incompleto" | "versao-ilegivel" | "sem-texto")[];
 }
 
+/** Um código de barras ou QR Code diferente do que havia na versão anterior. */
+export interface CodigoTrocado {
+  versao: number;
+  tipo: CodigoNaPagina["tipo"];
+  antes: string[];
+  depois: string[];
+}
+
 export interface Analise extends Historico {
-  /** As duas listas tratam só da versão atual. */
+  codigosTrocados: CodigoTrocado[];
+  /** As duas listas abaixo tratam só da versão atual. */
   conferencias: Conferencia[];
   sobrepostos: Sobreposicao[];
 }
 
 /** Só o texto das versões mais novas é lido. Um boleto comum tem uma ou duas. */
 const VERSOES_LIDAS = 20;
+/** Ler códigos exige desenhar a página, o que demora mais do que ler o texto. */
+const VERSOES_COM_CODIGOS = 4;
 
 export async function compararVersoes(bytes: Uint8Array, senha?: string): Promise<Historico> {
   const separadas = separarVersoes(bytes);
@@ -60,16 +71,43 @@ export async function compararVersoes(bytes: Uint8Array, senha?: string): Promis
   return { versoes, avisos };
 }
 
+function compararCodigos(
+  versao: number,
+  antes: CodigoNaPagina[],
+  depois: CodigoNaPagina[],
+): CodigoTrocado[] {
+  const conteudos = (codigos: CodigoNaPagina[], tipo: CodigoNaPagina["tipo"]) =>
+    codigos.filter((codigo) => codigo.tipo === tipo).map((codigo) => codigo.conteudo).sort();
+  return (["barras", "qr"] as const)
+    .map((tipo) => ({ versao, tipo, antes: conteudos(antes, tipo), depois: conteudos(depois, tipo) }))
+    .filter((troca) => troca.antes.join("\n") !== troca.depois.join("\n"));
+}
+
 export async function analisar(
   bytes: Uint8Array,
   leitor: LeitorDeCodigos,
   senha?: string,
 ): Promise<Analise> {
   const historico = await compararVersoes(bytes, senha);
+
+  const codigosTrocados: CodigoTrocado[] = [];
+  let codigos: CodigoNaPagina[] = [];
+  let anteriorLida = false;
+  for (const versao of historico.versoes.slice(-VERSOES_COM_CODIGOS)) {
+    if (!versao.texto) {
+      anteriorLida = false;
+      continue;
+    }
+    const daVersao = await lerCodigos(recuperar(bytes, versao), senha, leitor);
+    if (anteriorLida) codigosTrocados.push(...compararCodigos(versao.numero, codigos, daVersao));
+    codigos = daVersao;
+    anteriorLida = true;
+  }
+
   const linhas = historico.versoes.at(-1)?.texto?.linhas ?? [];
-  const codigos = await lerCodigos(bytes, senha, leitor);
   return {
     ...historico,
+    codigosTrocados,
     conferencias: conferir(linhas, codigos),
     sobrepostos: procurarSobrepostos(linhas),
   };

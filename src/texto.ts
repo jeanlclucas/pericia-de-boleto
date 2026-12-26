@@ -109,6 +109,14 @@ function textoDaAnotacao(anotacao: AnotacaoDoPdfjs, pagina: number, ordem: numbe
   return { pagina, texto, x, y, largura: direita - x, altura: topo - y, ordem };
 }
 
+type OpcoesDoPdfjs = Exclude<Parameters<typeof getDocument>[0], string | URL | ArrayBufferLike>;
+let opcoesDoAmbiente: Partial<OpcoesDoPdfjs> = {};
+
+/** O navegador precisa dizer ao pdf.js como criar telas e onde estão as fontes. */
+export function configurarPdf(opcoes: Partial<OpcoesDoPdfjs>): void {
+  opcoesDoAmbiente = opcoes;
+}
+
 /** Abre o PDF, entrega para `usar` e fecha no fim, mesmo se der erro. */
 export async function comPdfAberto<T>(
   bytes: Uint8Array,
@@ -116,6 +124,7 @@ export async function comPdfAberto<T>(
   usar: (pdf: PDFDocumentProxy) => Promise<T>,
 ): Promise<T> {
   const tarefa = getDocument({
+    ...opcoesDoAmbiente,
     // O pdf.js toma posse da memória que recebe, então ele ganha uma cópia.
     data: bytes.slice(),
     ...(senha === undefined ? {} : { password: senha }),

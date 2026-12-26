@@ -46,7 +46,7 @@ function descrever(mudanca: Mudanca): string {
   }
 }
 
-function relatorio({ versoes, conferencias, sobrepostos, avisos }: Analise): string {
+function relatorio({ versoes, codigosTrocados, conferencias, sobrepostos, avisos }: Analise): string {
   const partes: string[] = [];
   if (versoes.length === 1 && !avisos.includes("estrutura-danificada")) {
     partes.push(
@@ -62,14 +62,20 @@ function relatorio({ versoes, conferencias, sobrepostos, avisos }: Analise): str
     if (versao.temAssinatura) {
       partes.push("  Tem uma assinatura digital (a validade não foi conferida).");
     }
-    if (versao.mudancas.length === 0) {
-      partes.push("  O texto é o mesmo. Mudou outra coisa, como imagem, desenho ou assinatura.");
-    }
     partes.push(...versao.mudancas.map(descrever));
+    const trocados = codigosTrocados.filter((troca) => troca.versao === versao.numero);
+    for (const { tipo, antes, depois } of trocados) {
+      partes.push(`  ${tipo === "qr" ? "QR Code" : "Código de barras"} trocado`);
+      partes.push(`    antes:  ${limpar(antes.join(", ")) || "nenhum"}`);
+      partes.push(`    depois: ${limpar(depois.join(", ")) || "nenhum"}`);
+    }
+    if (versao.mudancas.length === 0 && trocados.length === 0) {
+      partes.push("  O texto e os códigos são os mesmos. Mudou outra coisa, como imagem ou assinatura.");
+    }
   }
   for (const { porBaixo, porCima } of sobrepostos) {
     partes.push("", "Há um texto escrito em cima de outro:");
-    partes.push(`    por baixo: ${limpar(porBaixo)}`, `    por cima:  ${limpar(porCima)}`);
+    partes.push(`    por baixo: ${limpar(porBaixo.texto)}`, `    por cima:  ${limpar(porCima.texto)}`);
   }
   partes.push("", "Conferência do documento atual:");
   for (const { assunto, situacao, detalhe } of conferencias) {

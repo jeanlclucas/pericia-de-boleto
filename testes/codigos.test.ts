@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { lerBarras, lerLinhaDigitavel, procurarLinhasDigitaveis } from "../src/codigos/boleto.ts";
-import { lerPix, procurarPix } from "../src/codigos/pix.ts";
+import { compararPix, lerPix, procurarPix } from "../src/codigos/pix.ts";
 
 // Exemplo do manual de cobrança do Santander (versão 3.6, abril de 2025).
 const BARRAS = "03398204600000273719028203356661245780020101";
@@ -84,4 +84,14 @@ test("recusa o que não é um Pix", () => {
 
 test("acha o copia e cola no meio do texto", () => {
   assert.equal(procurarPix(`Pague com Pix: ${PIX} Obrigado`)[0]?.conferenciaCorreta, true);
+});
+
+test("mostra só o que mudou entre dois códigos Pix", () => {
+  const antes = lerPix(PIX);
+  assert.ok(antes);
+  assert.deepEqual(compararPix(antes, antes), []);
+  assert.deepEqual(compararPix(antes, { ...antes, chave: "outra", centavos: 99900 }), [
+    { dado: "Chave Pix", antes: "123e4567-e12b-12d1-a456-426655440000", depois: "outra" },
+    { dado: "Valor do Pix", antes: "123,45", depois: "999,00" },
+  ]);
 });
