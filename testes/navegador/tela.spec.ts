@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-import { pdfCom } from "../apoio.ts";
+import { comprimido, pdfCom } from "../apoio.ts";
 
 const caminho = (nome: string) => fileURLToPath(new URL(`../exemplos/${nome}.pdf`, import.meta.url));
 
@@ -107,6 +107,26 @@ test("um PDF feito para travar não congela a página e pode ser cancelado", asy
   await expect(titulo(page)).toHaveText("Este boleto foi alterado?");
   await page.getByLabel("Escolher um PDF").setInputFiles(caminho("original"));
   await expect(titulo(page)).toHaveText("Não achei sinais de alteração");
+});
+
+test("recusa uma imagem que acabaria com a memória", async ({ page }) => {
+  await page.goto("/");
+  const imagem = "/Subtype /Image /Width 60000 /Height 60000 /ColorSpace /DeviceRGB /BitsPerComponent 8";
+  const buffer = Buffer.from(
+    pdfCom("500 0 0 500 0 0 cm /X Do", {
+      recursos: "/XObject << /X 5 0 R >>",
+      extras: [comprimido("0", `/Type /XObject ${imagem}`)],
+    }),
+  );
+  await page.getByLabel("Escolher um PDF").setInputFiles({ name: "a.pdf", mimeType: "application/pdf", buffer });
+  await expect(page.getByText("O arquivo tem uma imagem grande demais para um boleto.")).toBeVisible();
+});
+
+test("mostra a linha digitável que foi coberta por uma imagem", async ({ page }) => {
+  await enviar(page, "coberto-por-imagem");
+  await expect(titulo(page)).toHaveText("Há texto no arquivo que não aparece na página");
+  await expect(page.getByText("00091.11113 11111.111115 11111.111115 8 16920000015000")).toBeVisible();
+  await expect(page.locator(".marca-de-mudanca")).toHaveCount(1);
 });
 
 test("o nome do arquivo entra como texto, e não como código", async ({ page }) => {

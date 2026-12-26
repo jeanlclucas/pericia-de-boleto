@@ -23,6 +23,47 @@ jobs:
       - run: npm run lint
       - run: npm run tipos
       - run: npm test
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:tela
       - run: npm audit --audit-level=high
+
+  tela:
+    name: Tela em três navegadores
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm run test:tela
+
+  publicar:
+    name: Publicar o site
+    needs: [verificar, tela]
+    # Só publica o que passou nos testes. Enquanto o repositório é privado, esta parte é pulada.
+    if: github.event_name == 'push' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publicacao.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+      - id: publicacao
+        uses: actions/deploy-pages@v4

@@ -1,6 +1,6 @@
 {
   "name": "pericia-de-boleto",
-  "version": "0.3.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Mostra se um boleto em PDF foi alterado: recupera versões anteriores e confere se os códigos e o texto combinam.",
   "license": "MIT",

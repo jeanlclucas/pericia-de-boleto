@@ -10,6 +10,9 @@ export default defineConfig({
   projects: [
     { name: "computador", use: { ...devices["Desktop Chrome"] } },
     { name: "celular", use: { ...devices["Pixel 7"] } },
+    { name: "firefox", use: { ...devices["Desktop Firefox"] } },
+    // O mesmo motor do Safari, sem o resto do navegador.
+    { name: "webkit", use: { ...devices["Desktop Safari"] } },
   ],
   webServer: {
     // Testa o site pronto, com as regras de segurança ligadas.
