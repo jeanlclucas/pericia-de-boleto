@@ -2,25 +2,11 @@
 
 Lê um boleto em PDF, recupera versões anteriores guardadas no arquivo e confere se os códigos e o texto combinam.
 
-> **Em construção.** Hoje funciona pelo terminal. A tela, em que o arquivo não sai do navegador, vem nas próximas etapas.
+![Boleto fictício antes e depois da alteração, com o QR Code marcado nas duas versões](docs/imagens/qr-trocado.png)
 
-```
-$ npm run analisar -- testes/exemplos/alterado.pdf
+Neste exemplo, o nome, o valor e o vencimento continuam iguais. Só a chave dentro do QR Code do Pix mudou, e a olho nu não dá para perceber.
 
-Este arquivo guarda 2 versões do documento.
-
-Da versão 1 para a 2:
-  Trocado
-    antes:  00091.11113 11111.111115 11111.111115 8 16920000015000
-    depois: 00099.99996 99999.999990 99999.999990 3 16920000015000
-
-Conferência do documento atual:
-  Código de barras e linha digitável: confere. Os dois levam ao mesmo pagamento.
-  Valor: confere. O código cobra R$ 150,00, e esse valor está escrito no boleto.
-  ...
-
-Antes de pagar, confira no aplicativo do banco o nome de quem vai receber.
-```
+> **Em construção.** A tela já funciona no computador, mas o site ainda não foi publicado.
 
 ## O problema
 
@@ -38,7 +24,7 @@ Muitos programas não reescrevem o PDF quando salvam uma mudança. Eles acrescen
 [ versão 1 ... startxref 900 %%EOF ][ mudança ... startxref 1500 %%EOF ]
 ```
 
-`src/versoes.ts` acha onde cada versão termina. Cortar o arquivo nesse ponto devolve o documento antigo, byte por byte. Depois, `src/comparar.ts` mostra o que foi trocado, movido, removido ou incluído.
+`src/versoes.ts` acha onde cada versão termina. Cortar o arquivo nesse ponto devolve o documento antigo, byte por byte. Depois, `src/comparar.ts` mostra o que foi trocado, movido, removido ou incluído, e `src/diferencas.ts` marca os lugares na página.
 
 ### 2. Dados que não combinam
 
@@ -63,7 +49,9 @@ Um remendo cobre o texto antigo com um retângulo branco e escreve por cima. O t
 | Dizer o que mudou, e não "é golpe" | Uma assinatura digital também acrescenta uma versão ao arquivo. O programa mostra o fato, e a pessoa decide |
 | Criar os PDFs de teste com outros programas | Se o mesmo código escrevesse e lesse os arquivos, um erro poderia esconder o outro |
 | Ler os códigos da página desenhada | É o que a câmera do celular vê. Também funciona quando o boleto é uma foto |
-| Analisar em um processo separado, com limite de tempo | O arquivo vem de um desconhecido. Um PDF de 4 KB pode mandar fazer milhões de desenhos para travar o programa |
+| Fazer tudo no navegador | Um boleto tem nome, CPF e valor. O arquivo nunca é enviado, e uma regra da página (CSP) bloqueia conexões com outros endereços |
+| Mostrar o antes e o depois desenhados | A comparação ponto a ponto acha mudanças em qualquer parte da página, inclusive em imagens |
+| Analisar em separado, com limite de tempo | O arquivo vem de um desconhecido. Um PDF de 4 KB pode mandar fazer milhões de desenhos para travar o programa |
 
 ## O que ele não faz
 
@@ -72,7 +60,7 @@ Um remendo cobre o texto antigo com um retângulo branco e escreve por cima. O t
 - Não lê contas de luz, água e impostos, que usam outro formato de código.
 - Em uma foto, lê os códigos, mas não o texto.
 - Pode apontar textos sobrepostos em documentos que já nascem assim. Em 475 PDFs comuns, isso aconteceu em 12.
-- Ainda não mostra mudanças em imagens e desenhos. Só avisa que algo além do texto mudou.
+- Mostra na tela só a última mudança. As anteriores aparecem na lista.
 - Não confere se uma assinatura digital é válida.
 - Não consulta bancos. Quem confirma o beneficiário é o aplicativo do banco, na hora de pagar.
 
@@ -82,15 +70,19 @@ Precisa do Node.js 22.18 ou mais novo.
 
 ```bash
 npm ci
-npm run analisar -- caminho/do/boleto.pdf          # acrescente a senha no fim, se houver
-npm test
+npm run dev                                 # abre a tela em http://localhost:5173
+npm run analisar -- caminho/do/boleto.pdf   # ou use pelo terminal, com a senha no fim, se houver
+npm test                                    # testa a análise
+npm run test:tela                           # testa a tela no navegador
 ```
 
 Se for testar com um boleto seu, ponha o arquivo na pasta `meus-boletos/`. Ela fica fora do Git.
 
 ## Testes
 
-Os testes usam PDFs fictícios de um banco que não existe. Eles cobrem arquivos alterados, remendados, escaneados, assinados, com senha, danificados ao acaso e feitos para travar a leitura. As contas dos códigos são testadas com os exemplos dos manuais do [Santander](https://cms.santander.com.br/sites/WPS/documentos/arq-cobranca-barras-port-jul22/25-05-06_134319_codigo-de+barras-santander-abril-2025-v36-ptbr.pdf) e do [Banco Central](https://www.bcb.gov.br/content/estabilidadefinanceira/spb_docs/ManualBRCode.pdf).
+Os testes usam PDFs fictícios de um banco que não existe. Eles cobrem arquivos alterados, remendados, escaneados, assinados, com senha, danificados ao acaso e feitos para travar a leitura. Os testes da tela conferem também que nenhum pedido leva o arquivo para fora do navegador e que a página não tem os problemas de acessibilidade que o [axe](https://github.com/dequelabs/axe-core) detecta.
+
+As contas dos códigos são testadas com os exemplos dos manuais do [Santander](https://cms.santander.com.br/sites/WPS/documentos/arq-cobranca-barras-port-jul22/25-05-06_134319_codigo-de+barras-santander-abril-2025-v36-ptbr.pdf) e do [Banco Central](https://www.bcb.gov.br/content/estabilidadefinanceira/spb_docs/ManualBRCode.pdf).
 
 A contagem de versões também foi comparada com a do [pyHanko](https://github.com/MatthiasValvekens/pyHanko) em 517 PDFs de teste de outros projetos. O pyHanko abriu 501. Em 443, os números foram iguais. Os outros 58 são PDFs linearizados: esse formato usa dois índices em uma única gravação, o pyHanko conta os índices, e este projeto conta as gravações.
 
@@ -98,7 +90,7 @@ A contagem de versões também foi comparada com a do [pyHanko](https://github.c
 
 - [x] Recuperar versões anteriores e mostrar o texto que mudou
 - [x] Comparar código de barras, linha digitável, Pix e texto da página
-- [ ] Criar a tela de antes e depois no navegador
+- [x] Criar a tela de antes e depois no navegador
 - [ ] Testar com mais arquivos maliciosos, documentar as ameaças e publicar
 
 ## Licença
