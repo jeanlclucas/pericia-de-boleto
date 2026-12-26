@@ -2,6 +2,8 @@
 
 Lê um boleto em PDF, recupera versões anteriores guardadas no arquivo e confere se os códigos e o texto combinam.
 
+**[Experimente no navegador](https://jeanlclucas.github.io/pericia-de-boleto/)**, com um boleto fictício ou com um seu. O arquivo não sai do seu computador.
+
 ![Boleto fictício antes e depois da alteração, com o QR Code marcado nas duas versões](docs/imagens/qr-trocado.png)
 
 Neste exemplo, o nome, o valor e o vencimento continuam iguais. Só a chave dentro do QR Code do Pix mudou, e a olho nu não dá para perceber.
@@ -38,7 +40,7 @@ Ele também refaz as contas dos dígitos de conferência. As regras estão em `s
 
 Um remendo cobre o texto antigo com um retângulo branco e escreve por cima. O texto some da tela, mas continua no arquivo. `src/sobrepostos.ts` acha textos diferentes no mesmo lugar.
 
-Se o remendo for uma imagem, não há outro texto para comparar. Por isso `src/escondidos.ts` desenha a página duas vezes, com e sem as letras. Se o lugar de uma linha fica igual nas duas, ela não aparece para quem lê e não serve de prova de que o boleto está certo.
+Se o remendo for uma imagem, não há outro texto para comparar. Por isso `src/escondidos.ts` desenha a página duas vezes, com e sem as letras. Se quase nada muda no lugar de uma linha, ela não aparece para quem lê e não serve de prova de que o boleto está certo.
 
 ## Decisões
 
