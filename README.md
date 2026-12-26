@@ -6,8 +6,6 @@ Lê um boleto em PDF, recupera versões anteriores guardadas no arquivo e confer
 
 Neste exemplo, o nome, o valor e o vencimento continuam iguais. Só a chave dentro do QR Code do Pix mudou, e a olho nu não dá para perceber.
 
-> **Em construção.** A tela já funciona no computador, mas o site ainda não foi publicado.
-
 ## O problema
 
 Em um golpe [descrito pela Kaspersky em 2024](https://www.hardware.com.br/noticias/2024-03/boletos-e-qrcode-pix-novo-golpe-frauda-pagamentos-sem-infectar-o-pc.html), o criminoso entra no e-mail da vítima e edita o boleto que já estava lá. O nome da empresa, o valor e o vencimento continuam certos. Só muda para onde vai o dinheiro.
@@ -40,6 +38,8 @@ Ele também refaz as contas dos dígitos de conferência. As regras estão em `s
 
 Um remendo cobre o texto antigo com um retângulo branco e escreve por cima. O texto some da tela, mas continua no arquivo. `src/sobrepostos.ts` acha textos diferentes no mesmo lugar.
 
+Se o remendo for uma imagem, não há outro texto para comparar. Por isso `src/escondidos.ts` desenha a página duas vezes, com e sem as letras. Se o lugar de uma linha fica igual nas duas, ela não aparece para quem lê e não serve de prova de que o boleto está certo.
+
 ## Decisões
 
 | Decisão | Motivo |
@@ -60,9 +60,14 @@ Um remendo cobre o texto antigo com um retângulo branco e escreve por cima. O t
 - Não lê contas de luz, água e impostos, que usam outro formato de código.
 - Em uma foto, lê os códigos, mas não o texto.
 - Pode apontar textos sobrepostos em documentos que já nascem assim. Em 475 PDFs comuns, isso aconteceu em 12.
-- Mostra na tela só a última mudança. As anteriores aparecem na lista.
+- Também aponta documentos escaneados que guardam, invisível, o texto lido da foto.
+- Mostra na tela a primeira versão e a atual. As versões do meio aparecem na lista.
+- Procura códigos e textos escondidos só nas 3 primeiras páginas.
 - Não confere se uma assinatura digital é válida.
+- Não percebe uma fonte feita para mostrar um número e registrar outro.
 - Não consulta bancos. Quem confirma o beneficiário é o aplicativo do banco, na hora de pagar.
+
+O que um golpista poderia tentar, o que cada tentativa encontra e o que ainda passa estão em [Ameaças](docs/AMEACAS.md).
 
 ## Rodar
 
@@ -73,25 +78,19 @@ npm ci
 npm run dev                                 # abre a tela em http://localhost:5173
 npm run analisar -- caminho/do/boleto.pdf   # ou use pelo terminal, com a senha no fim, se houver
 npm test                                    # testa a análise
-npm run test:tela                           # testa a tela no navegador
+npx playwright install                      # baixa os navegadores de teste, só na primeira vez
+npm run test:tela                           # testa a tela nos três navegadores
 ```
 
 Se for testar com um boleto seu, ponha o arquivo na pasta `meus-boletos/`. Ela fica fora do Git.
 
 ## Testes
 
-Os testes usam PDFs fictícios de um banco que não existe. Eles cobrem arquivos alterados, remendados, escaneados, assinados, com senha, danificados ao acaso e feitos para travar a leitura. Os testes da tela conferem também que nenhum pedido leva o arquivo para fora do navegador e que a página não tem os problemas de acessibilidade que o [axe](https://github.com/dequelabs/axe-core) detecta.
+Os testes usam PDFs fictícios de um banco que não existe. Eles cobrem arquivos alterados, remendados, escaneados, assinados, com senha, danificados ao acaso e feitos para travar a leitura ou esconder a alteração. Os testes da tela rodam no Chromium, no Firefox e no WebKit, o motor do Safari. Eles conferem também que nenhum pedido leva o arquivo para fora do navegador e que a página não tem os problemas de acessibilidade que o [axe](https://github.com/dequelabs/axe-core) detecta.
 
 As contas dos códigos são testadas com os exemplos dos manuais do [Santander](https://cms.santander.com.br/sites/WPS/documentos/arq-cobranca-barras-port-jul22/25-05-06_134319_codigo-de+barras-santander-abril-2025-v36-ptbr.pdf) e do [Banco Central](https://www.bcb.gov.br/content/estabilidadefinanceira/spb_docs/ManualBRCode.pdf).
 
 A contagem de versões também foi comparada com a do [pyHanko](https://github.com/MatthiasValvekens/pyHanko) em 517 PDFs de teste de outros projetos. O pyHanko abriu 501. Em 443, os números foram iguais. Os outros 58 são PDFs linearizados: esse formato usa dois índices em uma única gravação, o pyHanko conta os índices, e este projeto conta as gravações.
-
-## Próximas etapas
-
-- [x] Recuperar versões anteriores e mostrar o texto que mudou
-- [x] Comparar código de barras, linha digitável, Pix e texto da página
-- [x] Criar a tela de antes e depois no navegador
-- [ ] Testar com mais arquivos maliciosos, documentar as ameaças e publicar
 
 ## Licença
 
