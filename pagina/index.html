@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Perícia de boleto</title>
+    <meta
+      name="description"
+      content="Veja se um boleto em PDF foi alterado. A análise acontece no seu navegador, e o arquivo não é enviado."
+    />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; base-uri 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="icon" href="./icone.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./estilo.css" />
+  </head>
+  <body>
+    <header class="topo">
+      <a class="marca" href="./">Perícia de boleto</a>
+      <a href="https://github.com/jeanlclucas/pericia-de-boleto">Código no GitHub</a>
+    </header>
+
+    <main>
+      <section id="inicio" class="inicio">
+        <div class="chamada">
+          <h1>Este boleto foi alterado?</h1>
+          <p>
+            Um PDF pode guardar a versão antiga dentro dele. Escolha um boleto para ver o que mudou e
+            se os códigos combinam.
+          </p>
+          <div id="area" class="area">
+            <input id="arquivo" type="file" accept="application/pdf,.pdf" />
+            <label for="arquivo"><strong>Escolher um PDF</strong><span>ou solte o arquivo aqui</span></label>
+          </div>
+          <p class="privado">O arquivo não sai do seu navegador.</p>
+          <div class="exemplos">
+            <h2>Sem um boleto por perto? Use um fictício:</h2>
+            <div>
+              <button type="button" data-exemplo="alterado">Conta trocada</button>
+              <button type="button" data-exemplo="qr-alterado">QR Code trocado</button>
+              <button type="button" data-exemplo="remendado">Remendo por cima</button>
+              <button type="button" data-exemplo="original">Sem alteração</button>
+            </div>
+          </div>
+        </div>
+        <div class="vias" aria-hidden="true">
+          <div class="via antiga"><span>00091.11113 11111.111115</span></div>
+          <div class="via atual">
+            <b>BANCO EXEMPLO</b><span class="numero">00099.99996 99999.999990</span>
+            <i></i><i></i><i></i>
+            <div class="barras"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="espera" class="espera" hidden>
+        <p role="status" id="andamento"></p>
+        <div class="leitura" aria-hidden="true"><div class="barras"></div></div>
+        <button type="button" id="cancelar">Cancelar</button>
+      </section>
+
+      <section id="pedir-senha" class="pedir-senha" hidden>
+        <h1 tabindex="-1">Este PDF tem senha</h1>
+        <p>Muitos boletos usam parte do CPF como senha. Ela costuma estar explicada no e-mail.</p>
+        <form id="formulario-senha">
+          <label for="senha">Senha do PDF</label>
+          <input id="senha" type="password" autocomplete="off" required aria-describedby="senha-errada" />
+          <p id="senha-errada" class="erro-senha" role="alert"></p>
+          <button type="submit">Abrir</button>
+          <button type="button" class="recomecar secundario">Escolher outro PDF</button>
+        </form>
+      </section>
+
+      <section id="falha" class="falha" hidden>
+        <h1 tabindex="-1">Não deu para analisar</h1>
+        <p id="motivo"></p>
+        <button type="button" class="recomecar">Escolher outro PDF</button>
+      </section>
+
+      <article id="resultado" hidden></article>
+    </main>
+
+    <footer>
+      <p>
+        Este site mostra sinais de alteração, mas não garante que um boleto é verdadeiro. Antes de
+        pagar, confira no aplicativo do banco o nome de quem vai receber.
+      </p>
+    </footer>
+    <script type="module" src="./tela.ts"></script>
+  </body>
+</html>

@@ -1,6 +1,6 @@
 {
   "name": "pericia-de-boleto",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Mostra se um boleto em PDF foi alterado: recupera versões anteriores e confere se os códigos e o texto combinam.",
   "license": "MIT",
@@ -9,20 +9,29 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "dev": "vite",
+    "build": "vite build",
     "analisar": "node src/terminal.ts",
     "test": "node --test \"testes/*.test.ts\"",
+    "test:tela": "playwright test",
     "tipos": "tsc",
     "lint": "eslint ."
   },
   "dependencies": {
+    "@fontsource-variable/archivo": "6.0.0",
+    "@fontsource/ibm-plex-mono": "6.0.0",
     "pdfjs-dist": "6.5.438",
     "zxing-wasm": "3.1.9"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
     "@eslint/js": "10.0.1",
+    "@playwright/test": "1.63.0",
     "@types/node": "22.20.8",
     "eslint": "10.17.0",
+    "playwright-core": "1.63.0",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.77.0"
+    "typescript-eslint": "8.77.0",
+    "vite": "8.4.6"
   }
 }

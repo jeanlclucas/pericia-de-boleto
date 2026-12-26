@@ -1,7 +1,7 @@
 import js from "@eslint/js";
 import ts from "typescript-eslint";
 
-export default ts.config(js.configs.recommended, ts.configs.strict, {
+export default ts.config({ ignores: ["dist/"] }, js.configs.recommended, ts.configs.strict, {
   files: ["**/*.ts"],
   rules: { eqeqeq: "error" },
 });
