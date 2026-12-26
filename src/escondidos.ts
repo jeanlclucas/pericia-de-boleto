@@ -3,7 +3,7 @@
  *
  * Quem altera um boleto pode cobrir a linha digitável com uma imagem. A pessoa vê a imagem, e um
  * programa que lê só o texto continua vendo o número antigo. Para descobrir, a página é desenhada
- * duas vezes, com e sem as letras. Se o lugar de uma linha fica igual nas duas, ela não aparece.
+ * duas vezes, com e sem as letras. Onde as duas ficam iguais, as letras não aparecem.
  */
 
 import { OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
@@ -16,20 +16,34 @@ const ESCALA = 2;
 /** Soma das diferenças de vermelho, verde e azul. Letras quase brancas também contam como escondidas. */
 const DIFERENCA_MINIMA = 60;
 
-function muda(a: ImageData, b: ImageData, caixa: Caixa): boolean {
+/**
+ * Conta em quantas partes da linha as letras aparecem. Cada parte é mais ou menos do tamanho de uma
+ * letra maiúscula. Olhar a linha inteira de uma vez não basta: um remendo que deixasse a ponta de um
+ * número para fora faria a linha toda parecer visível.
+ */
+function partesVisiveis(a: ImageData, b: ImageData, caixa: Caixa): { visiveis: number; total: number } {
   const inicioX = Math.max(0, Math.floor(caixa.x * a.width));
   const inicioY = Math.max(0, Math.floor(caixa.y * a.height));
   const fimX = Math.min(a.width, Math.ceil((caixa.x + caixa.largura) * a.width));
   const fimY = Math.min(a.height, Math.ceil((caixa.y + caixa.altura) * a.height));
+  const lado = Math.max(1, fimY - inicioY);
+  const partes = new Set<number>();
   for (let y = inicioY; y < fimY; y++) {
     for (let x = inicioX; x < fimX; x++) {
       const i = (y * a.width + x) * 4;
       let diferenca = 0;
       for (let cor = i; cor < i + 3; cor++) diferenca += Math.abs((a.data[cor] ?? 0) - (b.data[cor] ?? 0));
-      if (diferenca >= DIFERENCA_MINIMA) return true;
+      if (diferenca >= DIFERENCA_MINIMA) partes.add(Math.floor((x - inicioX) / lado));
     }
   }
-  return false;
+  return { visiveis: partes.size, total: Math.ceil((fimX - inicioX) / lado) };
+}
+
+/** Uma linha está escondida quando menos da metade dela aparece. */
+function escondida(linha: Linha, { visiveis, total }: { visiveis: number; total: number }): boolean {
+  // Uma anotação pode ter uma caixa bem maior que o texto, então o número de letras também limita.
+  const esperadas = Math.min(total, linha.texto.length * 0.3);
+  return visiveis === 0 || visiveis < esperadas / 2;
 }
 
 export function procurarEscondidos(bytes: Uint8Array, linhas: Linha[], senha?: string): Promise<Linha[]> {
@@ -49,7 +63,9 @@ export function procurarEscondidos(bytes: Uint8Array, linhas: Linha[], senha?: s
       );
       const tamanho = folha.getViewport({ scale: 1 });
       escondidos.push(
-        ...daPagina.filter((linha) => !muda(completa, semLetras, caixaDaLinha(linha, tamanho))),
+        ...daPagina.filter((linha) =>
+          escondida(linha, partesVisiveis(completa, semLetras, caixaDaLinha(linha, tamanho))),
+        ),
       );
     }
     return escondidos;

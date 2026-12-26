@@ -18,7 +18,7 @@ O atacante escolhe cada byte do PDF, inclusive o nome do arquivo. Ele também po
 | Salvar o arquivo muitas vezes depois da troca, para ela ficar fora do limite | A primeira versão sempre entra na comparação | `golpes.test.ts` |
 | Apagar a marca do fim da versão antiga | O índice novo ainda aponta para ela, e aparece um aviso | `golpes.test.ts` |
 | Cobrir o texto com um retângulo e escrever por cima | Os dois textos aparecem no resultado | `conferir.test.ts` |
-| Cobrir o texto com uma imagem, ou usar letras brancas | A página é desenhada com e sem as letras. Se o lugar de uma linha não muda, ela está escondida e não conta na conferência | `golpes.test.ts` |
+| Cobrir o texto com uma imagem, ou usar letras brancas | A página é desenhada com e sem as letras. Se menos da metade de uma linha aparece, ela está escondida e não conta na conferência | `golpes.test.ts` |
 | [Estragar as barras](https://www.contabeis.com.br/noticias/51888/boleto-falso-confira-como-identificar-e-evite-golpes/), para a pessoa digitar o número falso | O resultado diz que só uma parte foi conferida | `golpes.test.ts` |
 | Pôr letras invisíveis no meio da linha digitável | Elas são retiradas antes da leitura | `golpes.test.ts` |
 

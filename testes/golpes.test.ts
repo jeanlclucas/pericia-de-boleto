@@ -88,6 +88,10 @@ test("acha o texto que não aparece, seja qual for o truque", async () => {
   for (const [truque, desenho] of Object.entries(truques)) {
     assert.deepEqual(await escondidosEm(desenho), ["numero"], truque);
   }
+  // Deixar um pedaço do número de fora não salva o remendo.
+  const longo = "1".repeat(40);
+  const quaseTodo = `BT /F 12 Tf 50 700 Td (${longo}) Tj ET 1 g 65 690 400 30 re f`;
+  assert.deepEqual(await escondidosEm(quaseTodo), [longo]);
   // O texto fora da página nem chega a ser lido, então também não serve de prova.
   assert.deepEqual((await lerTexto(pdfCom("BT /F 12 Tf 50 900 Td (numero) Tj ET"))).linhas, []);
 });
@@ -98,6 +102,8 @@ test("texto comum não é apontado como escondido, nem em página girada", async
     assert.deepEqual(await escondidosEm(comum, `/MediaBox [0 0 595 842] /Rotate ${giro}`), [], `${giro} graus`);
   }
   assert.deepEqual(await escondidosEm(comum, "/MediaBox [-100 50 595 842]"), []);
+  // Um carimbo que cobre só o fim da linha não a esconde.
+  assert.deepEqual(await escondidosEm(`BT /F 12 Tf 50 700 Td (${"1".repeat(40)}) Tj ET 1 g 250 690 90 30 re f`), []);
   // Letras brancas sobre um fundo escuro aparecem.
   assert.deepEqual(await escondidosEm("0 g 0 0 595 842 re f 1 g BT /F 12 Tf 50 700 Td (branco) Tj ET"), []);
 });
