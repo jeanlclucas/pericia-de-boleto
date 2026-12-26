@@ -6,18 +6,8 @@ import type { Analise } from "./analisar.ts";
 import type { Mudanca } from "./comparar.ts";
 import type { Situacao } from "./conferir.ts";
 import { analisarComLimite, type Resposta } from "./limite-node.ts";
+import { AVISOS } from "./resumo.ts";
 import { TAMANHO_MAXIMO } from "./versoes.ts";
-
-const AVISOS: Record<Analise["avisos"][number], string> = {
-  "estrutura-danificada":
-    "A estrutura do arquivo está danificada, e não deu para procurar versões anteriores.",
-  "conteudo-depois-do-fim":
-    "Há conteúdo depois do fim oficial do documento. Isso acontece em arquivos cortados ou mexidos.",
-  "versoes-demais": "O arquivo tem muitas versões. Só as mais novas foram comparadas.",
-  "texto-incompleto": "O documento é grande demais, e só o começo foi lido.",
-  "sem-texto": "Este PDF não tem texto. Ele pode ser uma foto, e aí só dá para ler os códigos.",
-  "versao-ilegivel": "Uma das versões anteriores não abriu e ficou fora da comparação.",
-};
 
 const SITUACOES: Record<Situacao, string> = {
   confere: "confere",
@@ -46,19 +36,21 @@ function descrever(mudanca: Mudanca): string {
   }
 }
 
-function relatorio({ versoes, codigosTrocados, conferencias, sobrepostos, avisos }: Analise): string {
+function relatorio(analise: Analise): string {
+  const { versoes, codigosTrocados, conferencias, sobrepostos, escondidos, avisos } = analise;
   const partes: string[] = [];
-  if (versoes.length === 1 && !avisos.includes("estrutura-danificada")) {
+  const semRastro = !avisos.includes("estrutura-danificada") && !avisos.includes("versao-sem-marca");
+  if (versoes.length === 1 && semRastro) {
     partes.push(
       "Não há versões anteriores neste arquivo.",
       "Isso não prova que o boleto é verdadeiro: um PDF gerado de novo não guarda o que havia antes.",
     );
   } else if (versoes.length > 1) {
-    partes.push(`Este arquivo guarda ${versoes.length} versões do documento.`);
+    partes.push(`Este arquivo guarda ${versoes.at(-1)?.numero ?? 1} versões do documento.`);
   }
-  for (const versao of versoes) {
+  for (const [i, versao] of versoes.entries()) {
     if (versao.mudancas === null) continue;
-    partes.push("", `Da versão ${versao.numero - 1} para a ${versao.numero}:`);
+    partes.push("", `Da versão ${versoes[i - 1]?.numero ?? 1} para a ${versao.numero}:`);
     if (versao.temAssinatura) {
       partes.push("  Tem uma assinatura digital (a validade não foi conferida).");
     }
@@ -76,6 +68,10 @@ function relatorio({ versoes, codigosTrocados, conferencias, sobrepostos, avisos
   for (const { porBaixo, porCima } of sobrepostos) {
     partes.push("", "Há um texto escrito em cima de outro:");
     partes.push(`    por baixo: ${limpar(porBaixo.texto)}`, `    por cima:  ${limpar(porCima.texto)}`);
+  }
+  if (escondidos.length > 0) {
+    partes.push("", "Há texto no arquivo que não aparece na página:");
+    partes.push(...escondidos.slice(0, 50).map((linha) => `    ${limpar(linha.texto)}`));
   }
   partes.push("", "Conferência do documento atual:");
   for (const { assunto, situacao, detalhe } of conferencias) {

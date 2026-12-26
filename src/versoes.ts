@@ -21,7 +21,7 @@ export interface Versao {
   temAssinatura: boolean;
 }
 
-export type Aviso = "estrutura-danificada" | "conteudo-depois-do-fim";
+export type Aviso = "estrutura-danificada" | "conteudo-depois-do-fim" | "versao-sem-marca";
 
 export interface VersoesDoArquivo {
   versoes: Versao[];
@@ -101,6 +101,22 @@ function versaoCompleta(
   return true;
 }
 
+/**
+ * Quem altera um PDF pode apagar a marca de fim da versão antiga para esconder que ela existe. Mas o
+ * índice novo continua apontando para o antigo. Se nenhuma marca usa esse índice, falta uma versão.
+ *
+ * Em um PDF linearizado, o índice apontado fica mais à frente no arquivo, e não conta.
+ */
+function faltaUmaMarca(
+  buscarIndice: (posicao: number) => Indice | null,
+  marcados: Set<number>,
+): boolean {
+  return [...marcados].some((posicao) => {
+    const anterior = buscarIndice(posicao)?.anterior ?? null;
+    return anterior !== null && anterior < posicao && !marcados.has(anterior);
+  });
+}
+
 const ASSINATURA = /\/ByteRange\s*\[/;
 
 export function separarVersoes(bytes: Uint8Array): VersoesDoArquivo {
@@ -138,6 +154,7 @@ export function separarVersoes(bytes: Uint8Array): VersoesDoArquivo {
     }
   }
 
+  if (faltaUmaMarca(buscarIndice, indicesVistos)) avisos.push("versao-sem-marca");
   const ultimoFim = fins.at(-1);
   if (ultimoFim === undefined) {
     avisos.push("estrutura-danificada");

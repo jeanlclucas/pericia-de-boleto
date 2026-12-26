@@ -143,6 +143,7 @@ figcaption { padding: 8px 14px; font-weight: 700; background: var(--tinta); colo
 .trocas dt { padding-top: 6px; color: var(--suave); }
 .trocas dd { padding: 6px 10px; font: 500 0.95rem/1.5 var(--digitos); overflow-wrap: anywhere; white-space: pre-wrap; border-radius: 4px; color: #1d1a4b; }
 .saiu { background: var(--amarela); }
+.trocas p.saiu { padding: 6px 10px; border-radius: 4px; color: #1d1a4b; overflow-wrap: anywhere; }
 .entrou { background: #ffc4cf; }
 .conferencias { gap: 0; }
 .conferencias li { display: grid; grid-template-columns: 8.5em minmax(0, 1fr); gap: 16px; padding-block: 14px; border-top: 1px solid var(--linha); }

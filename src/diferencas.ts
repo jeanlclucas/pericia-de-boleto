@@ -1,5 +1,7 @@
 /** Compara duas imagens da mesma página e devolve os lugares em que elas são diferentes. */
 
+import type { Linha } from "./texto.ts";
+
 /** Posição na página, de 0 a 1, para servir em qualquer tamanho de tela. */
 export interface Caixa {
   x: number;
@@ -87,4 +89,15 @@ export function fimDoConteudo(imagem: Imagem): number {
     if ((imagem.data[i] ?? 255) < 240) return (Math.floor(i / porLinha) + 1) / imagem.height;
   }
   return 1;
+}
+
+/** O lugar que uma linha de texto ocupa em uma página com este tamanho, em pontos. */
+export function caixaDaLinha(linha: Linha, pagina: { width: number; height: number }): Caixa {
+  // A linha é medida a partir de baixo, e o desenho a partir de cima. As letras descem um pouco.
+  return {
+    x: linha.x / pagina.width,
+    y: (pagina.height - linha.y - linha.altura) / pagina.height,
+    largura: linha.largura / pagina.width,
+    altura: (linha.altura * 1.25) / pagina.height,
+  };
 }

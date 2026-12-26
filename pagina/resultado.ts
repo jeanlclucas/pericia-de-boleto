@@ -1,11 +1,11 @@
 /** Monta o resultado na tela. O texto do PDF entra sempre como texto, nunca como HTML. */
 
-import type { Analise, CodigoTrocado } from "../src/analisar.ts";
+import { primeiraEAtual, type Analise, type CodigoTrocado } from "../src/analisar.ts";
 import { compararPix, lerPix } from "../src/codigos/pix.ts";
 import type { Mudanca } from "../src/comparar.ts";
 import type { Situacao } from "../src/conferir.ts";
 import type { PaginaDesenhada } from "../src/paginas.ts";
-import type { Resumo } from "../src/resumo.ts";
+import { AVISOS, type Resumo } from "../src/resumo.ts";
 import { recuperar } from "../src/versoes.ts";
 
 type Filho = Node | string | null;
@@ -17,7 +17,10 @@ function criar<K extends keyof HTMLElementTagNameMap>(
 ): HTMLElementTagNameMap[K] {
   const elemento = document.createElement(nome);
   for (const [atributo, valor] of Object.entries(atributos)) elemento.setAttribute(atributo, valor);
-  elemento.append(...filhos.filter((filho) => filho !== null));
+  for (const filho of filhos) {
+    // Alguns caracteres invisíveis invertem a ordem do texto na tela e poderiam enganar quem lê.
+    if (filho !== null) elemento.append(typeof filho === "string" ? filho.replace(/\p{Cf}/gu, "") : filho);
+  }
   return elemento;
 }
 
@@ -26,17 +29,6 @@ const SITUACOES: Record<Situacao, string> = {
   diverge: "Não combina",
   atencao: "Confira",
   ausente: "Não deu para conferir",
-};
-
-const AVISOS: Record<Analise["avisos"][number], string> = {
-  "estrutura-danificada":
-    "A estrutura do arquivo está danificada, e não deu para procurar versões anteriores.",
-  "conteudo-depois-do-fim":
-    "Há conteúdo depois do fim oficial do documento. Isso acontece em arquivos cortados ou mexidos.",
-  "versoes-demais": "O arquivo tem muitas versões. Só as mais novas foram comparadas.",
-  "texto-incompleto": "O documento é grande demais, e só o começo foi lido.",
-  "sem-texto": "Este PDF não tem texto. Ele pode ser uma foto, e aí só dá para ler os códigos.",
-  "versao-ilegivel": "Uma das versões anteriores não abriu e ficou fora da comparação.",
 };
 
 function folha(imagem: ImageData, pagina: PaginaDesenhada, descricao: string): HTMLElement {
@@ -61,7 +53,7 @@ function folha(imagem: ImageData, pagina: PaginaDesenhada, descricao: string): H
 }
 
 function comparacao({ paginas, analise }: Dados): HTMLElement {
-  const [anterior, atual] = analise.versoes.slice(-2);
+  const [anterior, atual] = primeiraEAtual(analise) ?? [];
   const secao = criar("section", { class: "papeis", "aria-label": "Imagens do documento" });
   for (const desenhada of paginas) {
     const { pagina, antes, depois, caixas } = desenhada;
@@ -137,7 +129,7 @@ const MUDANCAS_MOSTRADAS = 50;
 
 function mudancas({ analise }: Dados): HTMLElement | null {
   const partes: HTMLElement[] = [];
-  for (const versao of analise.versoes) {
+  for (const [i, versao] of analise.versoes.entries()) {
     const itens = [
       ...analise.codigosTrocados
         .filter((codigo) => codigo.versao === versao.numero)
@@ -147,7 +139,7 @@ function mudancas({ analise }: Dados): HTMLElement | null {
     if (itens.length === 0) continue;
     const sobra = itens.length - MUDANCAS_MOSTRADAS;
     if (analise.versoes.length > 2) {
-      partes.push(criar("h3", {}, `Da versão ${versao.numero - 1} para a ${versao.numero}`));
+      partes.push(criar("h3", {}, `Da versão ${analise.versoes[i - 1]?.numero ?? 1} para a ${versao.numero}`));
     }
     partes.push(criar("ul", { class: "trocas" }, ...itens.slice(0, MUDANCAS_MOSTRADAS)));
     if (sobra > 0) partes.push(criar("p", {}, `E mais ${sobra} mudanças.`));
@@ -157,8 +149,10 @@ function mudancas({ analise }: Dados): HTMLElement | null {
 }
 
 function escondidos({ analise }: Dados): HTMLElement | null {
-  if (analise.sobrepostos.length === 0) return null;
-  const itens = analise.sobrepostos.slice(0, MUDANCAS_MOSTRADAS).map(({ porBaixo, porCima }) =>
+  const invisiveis = analise.escondidos
+    .slice(0, MUDANCAS_MOSTRADAS)
+    .map(({ texto }) => criar("li", {}, criar("p", { class: "saiu" }, texto)));
+  const cobertos = analise.sobrepostos.map(({ porBaixo, porCima }) =>
     criar(
       "li",
       {},
@@ -172,11 +166,12 @@ function escondidos({ analise }: Dados): HTMLElement | null {
       ),
     ),
   );
+  if (cobertos.length + invisiveis.length === 0) return null;
   return criar(
     "section",
     {},
     criar("h2", {}, "Texto escondido"),
-    criar("ul", { class: "trocas" }, ...itens),
+    criar("ul", { class: "trocas" }, ...cobertos, ...invisiveis),
   );
 }
 
@@ -199,7 +194,7 @@ function conferencia({ analise }: Dados): HTMLElement {
 
 /** Oferece o PDF recuperado, para a pessoa abrir e comparar por conta própria. */
 function baixarAnterior({ analise, bytes }: Dados): HTMLElement | null {
-  const anterior = analise.versoes.at(-2);
+  const [anterior] = primeiraEAtual(analise) ?? [];
   if (!anterior) return null;
   const botao = criar("button", { type: "button", class: "secundario" }, `Baixar a versão ${anterior.numero}`);
   botao.addEventListener("click", () => {

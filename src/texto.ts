@@ -3,14 +3,19 @@
 import {
   getDocument,
   PasswordResponses,
+  Util,
   VerbosityLevel,
+  type PageViewport,
   type PDFDocumentProxy,
 } from "pdfjs-dist/legacy/build/pdf.mjs";
 
 export interface Linha {
   pagina: number;
   texto: string;
-  /** Distância da borda esquerda e da borda de baixo da página, em pontos (1 ponto = 0,35 mm). */
+  /**
+   * Distância da borda esquerda e da borda de baixo da página, em pontos (1 ponto = 0,35 mm). Vale
+   * para a página como ela aparece, mesmo quando o PDF manda girá-la.
+   */
   x: number;
   y: number;
   largura: number;
@@ -38,6 +43,11 @@ export class SenhaNecessaria extends Error {
 const PAGINAS_MAXIMAS = 20;
 const LINHAS_MAXIMAS = 4000;
 const PEDACOS_POR_PAGINA = 20_000;
+/** O maior texto útil de um boleto é o código do Pix, com menos de mil letras. */
+const LETRAS_POR_PEDACO = 2000;
+
+/** Em pontos. Uma folha A4 escaneada com muita qualidade (600 DPI) tem 35 milhões. */
+const IMAGEM_MAXIMA = 40_000_000;
 
 /** Só os campos usados aqui. O pdf.js não publica os tipos das anotações. */
 interface AnotacaoDoPdfjs {
@@ -50,6 +60,11 @@ interface AnotacaoDoPdfjs {
 }
 
 type Pedaco = Omit<Linha, "pagina">;
+
+/** Letras invisíveis no meio de um número impediriam o programa de reconhecer o número. */
+function arrumar(texto: string): string {
+  return texto.replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
+}
 
 /**
  * Junta os pedaços que estão na mesma altura, um logo depois do outro.
@@ -91,7 +106,7 @@ function juntarEmLinhas(pedacos: Pedaco[], pagina: number): Linha[] {
     }
   }
   return linhas
-    .map((linha) => ({ ...linha, texto: linha.texto.replace(/\s+/g, " ").trim() }))
+    .map((linha) => ({ ...linha, texto: arrumar(linha.texto) }))
     .filter((linha) => linha.texto !== "");
 }
 
@@ -99,14 +114,27 @@ function juntarEmLinhas(pedacos: Pedaco[], pagina: number): Linha[] {
  * Textos colados por cima e campos preenchidos aparecem na tela, mas não fazem parte do texto da
  * página. Comentários e botões ficam de fora, porque o conteúdo deles não aparece escrito.
  */
-function textoDaAnotacao(anotacao: AnotacaoDoPdfjs, pagina: number, ordem: number): Linha | null {
+function textoDaAnotacao(
+  anotacao: AnotacaoDoPdfjs,
+  visao: PageViewport,
+  lugar: { pagina: number; ordem: number },
+): Linha | null {
   const campo = anotacao.fieldType === "Tx" || anotacao.fieldType === "Ch";
   if (anotacao.hidden || !(campo || anotacao.subtype === "FreeText")) return null;
   const valor = campo ? anotacao.fieldValue : anotacao.contentsObj?.str;
   if (typeof valor !== "string" || valor.trim() === "") return null;
-  const [x = 0, y = 0, direita = x, topo = y] = anotacao.rect ?? [];
-  const texto = valor.replace(/\s+/g, " ").trim();
-  return { pagina, texto, x, y, largura: direita - x, altura: topo - y, ordem };
+  const [x1 = 0, y1 = 0, x2 = x1, y2 = y1] = anotacao.rect ?? [];
+  const [a = 0, b = 0] = visao.convertToViewportPoint(x1, y1) as number[];
+  const [c = 0, d = 0] = visao.convertToViewportPoint(x2, y2) as number[];
+  const texto = arrumar(valor.slice(0, LETRAS_POR_PEDACO));
+  return {
+    ...lugar,
+    texto,
+    x: Math.min(a, c),
+    y: visao.height - Math.max(b, d),
+    largura: Math.abs(c - a),
+    altura: Math.abs(d - b),
+  };
 }
 
 type OpcoesDoPdfjs = Exclude<Parameters<typeof getDocument>[0], string | URL | ArrayBufferLike>;
@@ -122,6 +150,7 @@ export async function comPdfAberto<T>(
   bytes: Uint8Array,
   senha: string | undefined,
   usar: (pdf: PDFDocumentProxy) => Promise<T>,
+  opcoes: Partial<OpcoesDoPdfjs> = {},
 ): Promise<T> {
   const tarefa = getDocument({
     ...opcoesDoAmbiente,
@@ -129,8 +158,10 @@ export async function comPdfAberto<T>(
     data: bytes.slice(),
     ...(senha === undefined ? {} : { password: senha }),
     enableXfa: false,
+    maxImageSize: IMAGEM_MAXIMA,
     useSystemFonts: false,
     verbosity: VerbosityLevel.ERRORS,
+    ...opcoes,
   });
   try {
     return await usar(await tarefa.promise);
@@ -151,25 +182,31 @@ export function lerTexto(bytes: Uint8Array, senha?: string): Promise<TextoDoPdf>
     let cortado = false;
     for (let pagina = 1; pagina <= Math.min(pdf.numPages, PAGINAS_MAXIMAS); pagina++) {
       const folha = await pdf.getPage(pagina);
+      const visao = folha.getViewport({ scale: 1 });
       const conteudo = await folha.getTextContent();
       const pedacos: Pedaco[] = [];
       cortado ||= conteudo.items.length > PEDACOS_POR_PAGINA;
       for (const item of conteudo.items.slice(0, PEDACOS_POR_PAGINA)) {
         if (!("str" in item) || item.str.trim() === "") continue;
-        const [a, b, c, d, x, y] = item.transform as [number, number, number, number, number, number];
+        const posicao = Util.transform(visao.transform, item.transform) as number[];
+        const [a = 0, b = 0, c = 0, d = 0, x = 0, y = 0] = posicao;
+        cortado ||= item.str.length > LETRAS_POR_PEDACO;
         pedacos.push({
-          texto: item.str,
+          texto: item.str.slice(0, LETRAS_POR_PEDACO),
           x,
-          y,
+          y: visao.height - y,
           // Texto inclinado, como uma marca-d'água, não ocupa uma faixa reta da página.
-          largura: Math.abs(b) < Math.abs(a) * 0.01 ? item.width : 0,
+          largura: Math.abs(b) < a * 0.01 ? item.width : 0,
           altura: Math.hypot(c, d),
           ordem: pedacos.length,
         });
       }
       linhas.push(...juntarEmLinhas(pedacos, pagina));
       for (const anotacao of (await folha.getAnnotations()) as AnotacaoDoPdfjs[]) {
-        const linha = textoDaAnotacao(anotacao, pagina, linhas.length + pedacos.length);
+        const linha = textoDaAnotacao(anotacao, visao, {
+          pagina,
+          ordem: linhas.length + pedacos.length,
+        });
         if (linha) linhas.push(linha);
       }
     }
@@ -179,4 +216,34 @@ export function lerTexto(bytes: Uint8Array, senha?: string): Promise<TextoDoPdf>
       incompleto: cortado || pdf.numPages > PAGINAS_MAXIMAS || linhas.length > LINHAS_MAXIMAS,
     };
   });
+}
+
+/**
+ * Procura imagens maiores que o limite nas primeiras páginas.
+ *
+ * Um PDF de 700 bytes pode dizer que tem uma imagem de 3,6 bilhões de pontos, e abrir isso acaba com
+ * a memória. O pdf.js pula essas imagens, mas só conta no console. É preciso saber, porque a imagem
+ * pulada poderia estar cobrindo um texto, e o desenho mostraria algo diferente do que a pessoa vê.
+ */
+export function temImagemGrandeDemais(bytes: Uint8Array, paginas: number, senha?: string): Promise<boolean> {
+  return comPdfAberto(
+    bytes,
+    senha,
+    async (pdf) => {
+      const avisar = console.warn;
+      let achou = false;
+      console.warn = (aviso: unknown) => {
+        achou ||= String(aviso).includes("Image exceeded maximum allowed size");
+      };
+      try {
+        for (let pagina = 1; pagina <= Math.min(pdf.numPages, paginas); pagina++) {
+          await (await pdf.getPage(pagina)).getOperatorList();
+        }
+      } finally {
+        console.warn = avisar;
+      }
+      return achou;
+    },
+    { verbosity: VerbosityLevel.WARNINGS },
+  );
 }

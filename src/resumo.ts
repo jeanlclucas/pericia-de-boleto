@@ -1,6 +1,31 @@
 /** Escolhe a frase que abre o resultado. Ela descreve o que foi achado, sem dizer que é golpe. */
 
 import type { Analise } from "./analisar.ts";
+import { CONFERENCIA_PRINCIPAL } from "./conferir.ts";
+
+export const AVISOS: Record<Analise["avisos"][number], string> = {
+  "estrutura-danificada":
+    "A estrutura do arquivo está danificada, e não deu para procurar versões anteriores.",
+  "conteudo-depois-do-fim":
+    "Há conteúdo depois do fim oficial do documento. Isso acontece em arquivos cortados ou mexidos.",
+  "versao-sem-marca":
+    "O arquivo cita uma versão anterior, mas a marca que mostra onde ela termina não está lá.",
+  "versoes-demais": "O arquivo tem muitas versões. Só a primeira e as mais novas foram comparadas.",
+  "paginas-demais": "Os códigos e os textos escondidos só foram procurados nas 3 primeiras páginas.",
+  "texto-incompleto": "O documento é grande demais, e uma parte do texto não foi lida.",
+  "sem-texto": "Este PDF não tem texto. Ele pode ser uma foto, e aí só dá para ler os códigos.",
+  "versao-ilegivel": "Uma das versões anteriores não abriu e ficou fora da comparação.",
+};
+
+/** Verdadeiro se alguma parte importante ficou sem conferir. */
+function ficouIncompleta({ conferencias, avisos }: Analise): boolean {
+  const principal = conferencias.find(({ assunto }) => assunto === CONFERENCIA_PRINCIPAL);
+  return (
+    principal?.situacao === "ausente" ||
+    avisos.includes("paginas-demais") ||
+    avisos.includes("texto-incompleto")
+  );
+}
 
 export interface Resumo {
   /**
@@ -14,7 +39,7 @@ export interface Resumo {
 }
 
 export function resumir(analise: Analise): Resumo {
-  const { versoes, codigosTrocados, conferencias, sobrepostos, avisos } = analise;
+  const { versoes, codigosTrocados, conferencias, sobrepostos, escondidos, avisos } = analise;
   const mudouTexto = versoes.some((versao) => (versao.mudancas?.length ?? 0) > 0);
   const quantas = versoes.at(-1)?.numero ?? 1;
 
@@ -46,6 +71,21 @@ export function resumir(analise: Analise): Resumo {
       explicacao: `O arquivo guarda ${quantas} versões do documento, e o texto não é o mesmo em todas.`,
     };
   }
+  if (escondidos.length > 0) {
+    return {
+      nivel: "atencao",
+      titulo: "Há texto no arquivo que não aparece na página",
+      explicacao:
+        "Ele pode ter sido coberto por uma imagem. Também é comum em documentos escaneados, que guardam o texto lido da foto.",
+    };
+  }
+  if (avisos.includes("versao-sem-marca") || avisos.includes("versao-ilegivel")) {
+    return {
+      nivel: "atencao",
+      titulo: "Não consegui abrir uma versão anterior",
+      explicacao: "O arquivo já foi diferente, mas não dá para mostrar como. Pode ser um defeito ou um rastro apagado.",
+    };
+  }
   if (avisos.includes("estrutura-danificada") || avisos.includes("conteudo-depois-do-fim")) {
     return {
       nivel: "atencao",
@@ -72,6 +112,13 @@ export function resumir(analise: Analise): Resumo {
       nivel: "atencao",
       titulo: "Não achei um boleto neste arquivo",
       explicacao: "Não encontrei código de barras nem linha digitável de boleto bancário.",
+    };
+  }
+  if (ficouIncompleta(analise)) {
+    return {
+      nivel: "atencao",
+      titulo: "Só consegui conferir uma parte",
+      explicacao: "Não achei sinais de alteração no que deu para ler. Veja abaixo o que ficou de fora.",
     };
   }
   return {

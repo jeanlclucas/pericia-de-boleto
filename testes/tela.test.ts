@@ -73,7 +73,7 @@ test("uma assinatura invisível não muda o desenho", async () => {
 test("marca o texto que está por cima de outro", async () => {
   const bytes = exemplo("remendado");
   const { sobrepostos } = await analisar(bytes, leitorNode);
-  const [pagina] = await desenharAtual(bytes, sobrepostos);
+  const [pagina] = await desenharAtual(bytes, sobrepostos.map(({ porCima }) => porCima));
   assert.equal(pagina?.antes, null);
   // A linha está a 760 pontos da borda de baixo, em uma página de 842.
   const [caixa] = pagina.caixas;

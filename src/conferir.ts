@@ -45,6 +45,9 @@ function semRepetir(valores: string[]): string[] {
   return [...new Set(valores)];
 }
 
+/** Em um boleto inteiro, dá para fazer esta conferência. */
+export const CONFERENCIA_PRINCIPAL = "Código de barras e linha digitável";
+
 function conferirCodigos(linhas: CodigoDeBoleto[], barras: CodigoDeBoleto[]): Conferencia[] {
   const conferencias: Conferencia[] = [];
   const daLinha = semRepetir(linhas.map((codigo) => codigo.barras));
@@ -68,7 +71,7 @@ function conferirCodigos(linhas: CodigoDeBoleto[], barras: CodigoDeBoleto[]): Co
     });
   }
 
-  const assunto = "Código de barras e linha digitável";
+  const assunto = CONFERENCIA_PRINCIPAL;
   if (daLinha.length === 0 && dasBarras.length === 0) {
     conferencias.push({ assunto, situacao: "ausente", detalhe: "Não encontrei nenhum dos dois." });
   } else if (daLinha.length === 0) {

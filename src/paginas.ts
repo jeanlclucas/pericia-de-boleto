@@ -1,8 +1,7 @@
 /** Desenha as páginas que a tela mostra, com os lugares que merecem atenção. */
 
-import { acharDiferencas, fimDoConteudo, type Caixa } from "./diferencas.ts";
+import { acharDiferencas, caixaDaLinha, fimDoConteudo, type Caixa } from "./diferencas.ts";
 import { desenhar, PAGINAS_DESENHADAS } from "./imagens.ts";
-import type { Sobreposicao } from "./sobrepostos.ts";
 import { comPdfAberto, type Linha } from "./texto.ts";
 import { recuperar, type Versao } from "./versoes.ts";
 
@@ -53,40 +52,25 @@ export function desenharComparacao(
   );
 }
 
-/** Passa um ponto da página do PDF para a posição dele no desenho. */
-function noDesenho(transformacao: number[], x: number, y: number): [number, number] {
-  const [a = 1, b = 0, c = 0, d = 1, e = 0, f = 0] = transformacao;
-  return [a * x + c * y + e, b * x + d * y + f];
-}
-
 export function desenharAtual(
   bytes: Uint8Array,
-  sobrepostos: Sobreposicao[],
+  /** Linhas que merecem atenção. */
+  linhas: Linha[],
   senha?: string,
 ): Promise<PaginaDesenhada[]> {
   return comPdfAberto(bytes, senha, async (pdf) => {
     const paginas: PaginaDesenhada[] = [];
     for (let pagina = 1; pagina <= Math.min(pdf.numPages, PAGINAS_DESENHADAS); pagina++) {
       const folha = await pdf.getPage(pagina);
-      const visao = folha.getViewport({ scale: 1 });
-      const caixaDe = ({ x, y, largura, altura }: Linha): Caixa => {
-        // No PDF, a contagem começa embaixo e as letras descem um pouco da linha.
-        const [a, b] = noDesenho(visao.transform, x, y - altura * 0.25);
-        const [c, d] = noDesenho(visao.transform, x + largura, y + altura);
-        return {
-          x: Math.min(a, c) / visao.width,
-          y: Math.min(b, d) / visao.height,
-          largura: Math.abs(c - a) / visao.width,
-          altura: Math.abs(d - b) / visao.height,
-        };
-      };
       const depois = await desenhar(pdf, folha, ESCALA);
       paginas.push({
         pagina,
         antes: null,
         depois,
         fim: ondeCortar(depois),
-        caixas: sobrepostos.filter((s) => s.pagina === pagina).map((s) => caixaDe(s.porCima)),
+        caixas: linhas
+          .filter((linha) => linha.pagina === pagina)
+          .map((linha) => caixaDaLinha(linha, folha.getViewport({ scale: 1 }))),
       });
     }
     return escolher(paginas);

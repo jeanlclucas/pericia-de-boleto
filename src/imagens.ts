@@ -35,6 +35,8 @@ export async function desenhar(
   pdf: PDFDocumentProxy,
   folha: PDFPageProxy,
   escala: number,
+  /** Diz quais comandos de desenho entram. Sem ele, entram todos. */
+  filtro?: (indice: number, comandos: { fnArray: number[] }) => boolean,
 ): Promise<ImageData> {
   const telas = pdf.canvasFactory as FabricaDeTelas;
   const tamanho = folha.getViewport({ scale: 1 });
@@ -44,7 +46,12 @@ export async function desenhar(
   const altura = Math.max(1, Math.round(visao.height));
   const tela = telas.create(largura, altura);
   try {
-    await folha.render({ canvas: tela.canvas, viewport: visao, background: "white" }).promise;
+    await folha.render({
+      canvas: tela.canvas,
+      viewport: visao,
+      background: "white",
+      ...(filtro ? { operationsFilter: filtro } : {}),
+    }).promise;
     return tela.context.getImageData(0, 0, largura, altura);
   } finally {
     telas.destroy(tela);

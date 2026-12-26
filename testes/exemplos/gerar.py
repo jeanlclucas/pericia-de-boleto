@@ -193,6 +193,25 @@ def remendar(pdf: bytes) -> bytes:
     return gravar(escritor)
 
 
+def cobrir_com_imagem(pdf: bytes) -> bytes:
+    """Cobre a linha digitável com a foto de outra e estraga as barras, para a pessoa ter de digitar."""
+    falso = pypdfium2.PdfDocument(boleto(TROCADO))[0].render(scale=3).to_pil()
+    # A foto traz só a faixa da linha digitável. A imagem conta de cima para baixo; o PDF, de baixo.
+    faixa = falso.crop((245 * 3, round((A4[1] - 773) * 3), 575 * 3, round((A4[1] - 755) * 3)))
+    remendo = io.BytesIO()
+    c = canvas.Canvas(remendo, pagesize=A4, invariant=1)
+    c.drawImage(ImageReader(faixa), 245, 755, 330, 18)
+    c.setFillColorRGB(1, 1, 1)
+    c.rect(150, 555, 60, 50, stroke=0, fill=1)
+    c.save()
+    pagina = PdfReader(io.BytesIO(pdf)).pages[0]
+    escritor = PdfWriter()
+    nova = escritor.add_page(pagina)
+    nova.merge_page(PdfReader(io.BytesIO(remendo.getvalue())).pages[0])
+    nova.compress_content_streams()
+    return gravar(escritor)
+
+
 def escanear(pdf: bytes) -> bytes:
     """Troca a página por uma foto dela, como faz um scanner."""
     foto = pypdfium2.PdfDocument(pdf)[0].render(scale=200 / 72).to_pil().convert("L").quantize(8)
@@ -232,6 +251,7 @@ def main() -> None:
             original, boleto(VERDADEIRO, qr=pix("LOJA FICTICIA LTDA", chave=OUTRA_CHAVE))
         ),
         "remendado": remendar(original),
+        "coberto-por-imagem": cobrir_com_imagem(original),
         "escaneado": escanear(original),
         "barras-trocadas": boleto(TROCADO, linha=VERDADEIRO),
         "valor-trocado": boleto(VERDADEIRO, valor="R$ 95,00"),

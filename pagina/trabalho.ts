@@ -10,7 +10,7 @@ import "pdfjs-dist/legacy/build/pdf.worker.mjs";
 import { prepareZXingModule, readBarcodes } from "zxing-wasm/reader";
 import enderecoDoZxing from "zxing-wasm/reader/zxing_reader.wasm?url";
 
-import { analisar } from "../src/analisar.ts";
+import { analisar, primeiraEAtual } from "../src/analisar.ts";
 import type { LeitorDeCodigos } from "../src/imagens.ts";
 import { desenharAtual, desenharComparacao } from "../src/paginas.ts";
 import { configurarPdf, SenhaNecessaria } from "../src/texto.ts";
@@ -66,12 +66,11 @@ async function responder(pedido: Pedido): Promise<Resposta> {
   const { bytes, senha } = pedido;
   try {
     const analise = await analisar(bytes, leitor, senha);
-    // A comparação mostra a última mudança, porque é ela que vale no documento atual.
-    const [anterior, atual] = analise.versoes.slice(-2);
-    const paginas =
-      anterior?.texto && atual
-        ? await desenharComparacao(bytes, anterior, atual, senha)
-        : await desenharAtual(bytes, analise.sobrepostos, senha);
+    const versoes = primeiraEAtual(analise);
+    const suspeitas = [...analise.sobrepostos.map(({ porCima }) => porCima), ...analise.escondidos];
+    const paginas = versoes
+      ? await desenharComparacao(bytes, ...versoes, senha)
+      : await desenharAtual(bytes, suspeitas, senha);
     return { tipo: "pronto", analise, paginas };
   } catch (erro) {
     console.error(erro);
