@@ -94,6 +94,7 @@ def desenhar(
     barras: str,
     linha: str | None = None,
     valor: str = "R$ 150,00",
+    vencimento: str = "15/01/2027",
     qr: str = pix("LOJA FICTICIA LTDA"),
 ) -> None:
     c.setFont("Helvetica-Bold", 14)
@@ -104,7 +105,7 @@ def desenhar(
     for y, rotulo, texto in (
         (720, "Beneficiário", "Loja Fictícia Ltda"),
         (690, "Pagador", "Ana Exemplo"),
-        (660, "Vencimento", "15/01/2027"),
+        (660, "Vencimento", vencimento),
         (630, "Valor", valor),
     ):
         c.drawString(50, y, rotulo)
@@ -122,6 +123,27 @@ def boleto(barras: str, **opcoes) -> bytes:
     c = canvas.Canvas(saida, pagesize=A4, invariant=1)
     c.setTitle("Boleto de exemplo")
     desenhar(c, barras, **opcoes)
+    c.save()
+    return saida.getvalue()
+
+
+def carne(barras_da_segunda: str | None = None) -> bytes:
+    """Três parcelas na mesma página, cada uma com o seu vencimento e os seus códigos."""
+    saida = io.BytesIO()
+    c = canvas.Canvas(saida, pagesize=A4, invariant=1)
+    for i, mes in enumerate((1, 2, 3)):
+        parcela = codigo_de_barras(f"{mes}" * 25, 123456, datetime.date(2027, mes, 15))
+        c.saveState()
+        c.translate(0, -255 * i)
+        desenhar(
+            c,
+            barras_da_segunda if i == 1 and barras_da_segunda else parcela,
+            linha=parcela,
+            valor="R$ 1234,56",
+            vencimento=f"15/{mes:02d}/2027",
+            qr=pix("LOJA FICTICIA LTDA", valor="1234.56", chave=f"{mes:08d}{CHAVE[8:]}"),
+        )
+        c.restoreState()
     c.save()
     return saida.getvalue()
 
@@ -256,6 +278,9 @@ def main() -> None:
         "barras-trocadas": boleto(TROCADO, linha=VERDADEIRO),
         "valor-trocado": boleto(VERDADEIRO, valor="R$ 95,00"),
         "pix-trocado": boleto(VERDADEIRO, qr=pix("OUTRA PESSOA", valor="950.00")),
+        "carne": carne(),
+        # A segunda parcela ficou com as barras de outra conta.
+        "carne-alterado": carne(codigo_de_barras("9" * 25, 123456, datetime.date(2027, 2, 15))),
         "com-senha": com_qpdf(original, encryption=pikepdf.Encryption(owner=SENHA, user=SENHA)),
     }
     for nome, conteudo in arquivos.items():

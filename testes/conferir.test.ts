@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { analisar } from "../src/analisar.ts";
-import { conferir, emReais } from "../src/conferir.ts";
+import { CONFERENCIA_PRINCIPAL, conferir, emReais } from "../src/conferir.ts";
 import { leitorNode } from "../src/leitor-node.ts";
+import { resumir } from "../src/resumo.ts";
 import { procurarSobrepostos } from "../src/sobrepostos.ts";
 import type { Linha } from "../src/texto.ts";
 import { exemplo } from "./apoio.ts";
@@ -40,6 +41,17 @@ test("percebe só a parte que foi trocada", async () => {
     "Valor do Pix": "diverge",
     "Recebedor do Pix": "atencao",
   });
+});
+
+test("um carnê com três parcelas não é acusado", async () => {
+  const analise = await analisar(exemplo("carne"), leitorNode);
+  assert.ok(analise.conferencias.every((c) => c.situacao === "confere"));
+  assert.match(analise.conferencias[1]?.detalhe ?? "", /^Achei 3 boletos/);
+  assert.equal(resumir(analise).nivel, "neutro");
+});
+
+test("percebe a troca em uma só parcela do carnê", async () => {
+  assert.equal((await situacoes("carne-alterado"))["Código de barras e linha digitável"], "diverge");
 });
 
 test("acha o texto antigo por baixo de um remendo, sem versão anterior no arquivo", async () => {
@@ -106,6 +118,48 @@ test("linhas vizinhas, colunas, páginas e marca-d'água não são remendo", () 
   const base = linha("Valor");
   for (const outra of [{ y: 21 }, { x: 105 }, { pagina: 2 }, { altura: 60 }, { largura: 0 }]) {
     assert.deepEqual(procurarSobrepostos([base, linha("Outro", { ordem: 1, ...outra })]), []);
+  }
+});
+
+const A = "00091.11113 11111.111115 11111.111115 8 16920000015000";
+const BARRAS_A = "00098169200000150001111111111111111111111111";
+/** Outra conta, com o mesmo valor e o mesmo vencimento. */
+const B = "00099.99996 99999.999990 99999.999990 3 16920000015000";
+const BARRAS_B = "00093169200000150009999999999999999999999999";
+/** A mesma conta de A, com vencimento um mês depois. */
+const OUTRO_MES = "00091.11113 11111.111115 11111.111115 5 17230000015000";
+/** Um boleto de R$ 1.234,56 com vencimento em 15/01/2027. */
+const MIL = "00091.11113 11111.111115 11111.111115 2 16920000123456";
+const principal = (linhas: Linha[], barras: [string, number][]) =>
+  conferir(linhas, barras.map(([conteudo, pagina]) => ({ tipo: "barras" as const, conteudo, pagina }))).find(
+    (c) => c.assunto === CONFERENCIA_PRINCIPAL,
+  )?.situacao;
+
+test("separa uma parcela sem barras legíveis de uma cobrança trocada", () => {
+  assert.equal(principal([linha(A), linha(OUTRO_MES)], [[BARRAS_A, 1]]), "ausente");
+  // Mesmo valor e mesmo vencimento, com destinos diferentes.
+  assert.equal(principal([linha(A), linha(B)], [[BARRAS_A, 1]]), "diverge");
+  assert.equal(principal([linha(A)], [[BARRAS_A, 1], [BARRAS_B, 1]]), "diverge");
+  // Um boleto só, mesmo com as barras em outra página.
+  assert.equal(principal([linha(OUTRO_MES)], [[BARRAS_A, 2]]), "diverge");
+  // As barras não são lidas da quarta página em diante.
+  assert.equal(principal([linha(A), linha(OUTRO_MES, { pagina: 4 })], [[BARRAS_A, 1]]), "confere");
+});
+
+test("aceita valores e datas escritos de outras formas", () => {
+  const situacao = (assunto: string, escrito: string) =>
+    conferir([linha(MIL), linha(escrito)], []).find((c) => c.assunto === assunto)?.situacao;
+  for (const valor of ["1.234,56", "1234,56", "R$1234,56", "Valor: R$ 1.234,56."]) {
+    assert.equal(situacao("Valor", valor), "confere", valor);
+  }
+  for (const valor of ["234,56", "11234,56", "1.234,567", "12.34,56"]) {
+    assert.equal(situacao("Valor", valor), "diverge", valor);
+  }
+  for (const data of ["15/01/2027", "15.01.2027", "15-01-2027", "15/01/27"]) {
+    assert.equal(situacao("Vencimento", data), "confere", data);
+  }
+  for (const data of ["15/01/2028", "15/02/27", "115/01/2027"]) {
+    assert.equal(situacao("Vencimento", data), "atencao", data);
   }
 });
 

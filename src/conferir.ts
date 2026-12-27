@@ -7,7 +7,7 @@
 
 import { lerBarras, procurarLinhasDigitaveis, type CodigoDeBoleto } from "./codigos/boleto.ts";
 import { lerPix, procurarPix, type Pix } from "./codigos/pix.ts";
-import type { CodigoNaPagina } from "./imagens.ts";
+import { PAGINAS_DESENHADAS, type CodigoNaPagina } from "./imagens.ts";
 import type { Linha } from "./texto.ts";
 
 /**
@@ -48,11 +48,67 @@ function semRepetir(valores: string[]): string[] {
 /** Em um boleto inteiro, dá para fazer esta conferência. */
 export const CONFERENCIA_PRINCIPAL = "Código de barras e linha digitável";
 
-function conferirCodigos(linhas: CodigoDeBoleto[], barras: CodigoDeBoleto[]): Conferencia[] {
-  const conferencias: Conferencia[] = [];
-  const daLinha = semRepetir(linhas.map((codigo) => codigo.barras));
-  const dasBarras = semRepetir(barras.map((codigo) => codigo.barras));
+/** Um código e a página em que ele aparece. */
+interface CodigoAchado extends CodigoDeBoleto {
+  pagina: number;
+}
 
+function semPar(codigos: CodigoAchado[], outros: CodigoAchado[]): CodigoAchado[] {
+  return codigos.filter((codigo) => !outros.some((outro) => outro.barras === codigo.barras));
+}
+
+/**
+ * Em um carnê, cada parcela tem um vencimento. Dois códigos com o mesmo valor e o mesmo vencimento,
+ * mas com destinos diferentes, são o sinal de uma cobrança trocada.
+ */
+function mesmaCobranca(a: CodigoDeBoleto, b: CodigoDeBoleto): boolean {
+  const cobranca = (codigo: CodigoDeBoleto) => codigo.barras.slice(5, 19);
+  return a.barras !== b.barras && cobranca(a) === cobranca(b) && Number(cobranca(a)) !== 0;
+}
+
+/** Compara as linhas digitáveis com os códigos de barras. Um carnê tem vários boletos no arquivo. */
+function compararLinhasEBarras(
+  linhas: CodigoAchado[],
+  barras: CodigoAchado[],
+): Omit<Conferencia, "assunto"> {
+  if (linhas.length === 0 && barras.length === 0) {
+    return { situacao: "ausente", detalhe: "Não encontrei nenhum dos dois." };
+  }
+  if (linhas.length === 0) {
+    const detalhe = "Li o código de barras, mas não encontrei a linha digitável como texto.";
+    return { situacao: "ausente", detalhe };
+  }
+  if (barras.length === 0) {
+    const detalhe = "Li a linha digitável, mas não consegui ler o código de barras.";
+    return { situacao: "ausente", detalhe };
+  }
+
+  const linhasSemPar = semPar(linhas, barras);
+  const barrasSemPar = semPar(barras, linhas);
+  const quantos = semRepetir(linhas.map((codigo) => codigo.barras)).length;
+  if (linhasSemPar.length === 0 && barrasSemPar.length === 0) {
+    const detalhe =
+      quantos === 1
+        ? "Os dois levam ao mesmo pagamento."
+        : `Achei ${quantos} boletos. Em cada um, os dois levam ao mesmo pagamento.`;
+    return { situacao: "confere", detalhe };
+  }
+
+  const todos = [...linhas, ...barras];
+  const umBoleto = quantos === 1 && semRepetir(barras.map((codigo) => codigo.barras)).length === 1;
+  const trocado =
+    umBoleto ||
+    linhasSemPar.some((linha) => barrasSemPar.some((barra) => barra.pagina === linha.pagina)) ||
+    [...linhasSemPar, ...barrasSemPar].some((codigo) => todos.some((outro) => mesmaCobranca(codigo, outro)));
+  if (trocado) return { situacao: "diverge", detalhe: "Os dois levam a pagamentos diferentes." };
+  return {
+    situacao: "ausente",
+    detalhe: "Há mais de um boleto no arquivo, e não consegui ler os dois códigos de todos.",
+  };
+}
+
+function conferirCodigos(linhas: CodigoAchado[], barras: CodigoAchado[]): Conferencia[] {
+  const conferencias: Conferencia[] = [];
   if (linhas.length > 0) {
     const corretos = linhas.every((codigo) => codigo.digitosCorretos);
     conferencias.push({
@@ -63,43 +119,31 @@ function conferirCodigos(linhas: CodigoDeBoleto[], barras: CodigoDeBoleto[]): Co
         : "Os dígitos de conferência não batem. Algum número foi trocado ou lido errado.",
     });
   }
-  if (daLinha.length > 1) {
-    conferencias.push({
-      assunto: "Linha digitável",
-      situacao: "diverge",
-      detalhe: `Há ${daLinha.length} linhas digitáveis diferentes no arquivo.`,
-    });
-  }
-
-  const assunto = CONFERENCIA_PRINCIPAL;
-  if (daLinha.length === 0 && dasBarras.length === 0) {
-    conferencias.push({ assunto, situacao: "ausente", detalhe: "Não encontrei nenhum dos dois." });
-  } else if (daLinha.length === 0) {
-    const detalhe = "Li o código de barras, mas não encontrei a linha digitável como texto.";
-    conferencias.push({ assunto, situacao: "ausente", detalhe });
-  } else if (dasBarras.length === 0) {
-    const detalhe = "Li a linha digitável, mas não consegui ler o código de barras.";
-    conferencias.push({ assunto, situacao: "ausente", detalhe });
-  } else {
-    const iguais = daLinha.length === 1 && dasBarras.length === 1 && daLinha[0] === dasBarras[0];
-    conferencias.push({
-      assunto,
-      situacao: iguais ? "confere" : "diverge",
-      detalhe: iguais
-        ? "Os dois levam ao mesmo pagamento."
-        : "Os dois levam a pagamentos diferentes.",
-    });
-  }
+  // As barras só são lidas nas primeiras páginas, então as linhas das outras não entram na comparação.
+  const comparaveis = linhas.filter((codigo) => codigo.pagina <= PAGINAS_DESENHADAS);
+  conferencias.push({ assunto: CONFERENCIA_PRINCIPAL, ...compararLinhasEBarras(comparaveis, barras) });
   return conferencias;
+}
+
+/** Acha valores com ou sem o ponto de milhar e devolve todos com ele: "1234,56" vira "R$ 1.234,56". */
+function valoresEscritos(texto: string): Set<string> {
+  const achados = texto.match(/(?<![\d.,])(?:\d{1,3}(?:\.\d{3}){1,4}|\d{1,12}),\d{2}(?!\d)/g) ?? [];
+  return new Set(achados.map((valor) => emReais(Number(valor.replace(/[.,]/g, "")))));
+}
+
+/** Acha datas como 15/01/2027, 15.01.2027 ou 15/01/27 e devolve todas no primeiro formato. */
+function datasEscritas(texto: string): Set<string> {
+  const achadas = texto.matchAll(/(?<![\d/.-])(\d{2})([/.-])(\d{2})\2(\d{4}|\d{2})(?!\d)/g);
+  return new Set([...achadas].map(([, dia, , mes, ano = ""]) => `${dia}/${mes}/${ano.padStart(4, "20")}`));
 }
 
 function conferirTexto(codigos: CodigoDeBoleto[], texto: string): Conferencia[] {
   const conferencias: Conferencia[] = [];
 
-  const valores = new Set(texto.match(/(?<![\d.])\d{1,3}(?:\.\d{3})*,\d{2}(?!\d)/g));
+  const valores = valoresEscritos(texto);
   const centavos = semRepetir(codigos.flatMap((c) => (c.centavos === null ? [] : [emReais(c.centavos)])));
   for (const valor of centavos) {
-    const achou = valores.has(valor.slice(3));
+    const achou = valores.has(valor);
     conferencias.push({
       assunto: "Valor",
       situacao: achou ? "confere" : "diverge",
@@ -109,22 +153,23 @@ function conferirTexto(codigos: CodigoDeBoleto[], texto: string): Conferencia[] 
     });
   }
 
-  const datas = new Set(texto.match(/(?<!\d)\d{2}\/\d{2}\/\d{4}(?!\d)/g));
-  const vencimentos = codigos[0]?.vencimentos.map(emData) ?? [];
-  if (vencimentos.length > 0) {
-    const achada = vencimentos.find((data) => datas.has(data));
+  const datas = datasEscritas(texto);
+  // As duas leituras de um vencimento ficam juntas, porque só uma delas precisa estar escrita.
+  const vencimentos = new Map(codigos.map(({ vencimentos: v }) => [v.map(emData).join(" ou "), v.map(emData)]));
+  for (const [leituras, possiveis] of vencimentos) {
+    if (possiveis.length === 0) continue;
+    const achada = possiveis.find((data) => datas.has(data));
     conferencias.push({
       assunto: "Vencimento",
       situacao: achada ? "confere" : "atencao",
       detalhe: achada
         ? `O código vence em ${achada}, e essa data está escrita no boleto.`
-        : `O código vence em ${vencimentos.join(" ou ")}, e essa data não está escrita no boleto.`,
+        : `O código vence em ${leituras}, e essa data não está escrita no boleto.`,
     });
   }
 
   const impressos = semRepetir([...texto.matchAll(/(?<![\d.])(\d{3})-[\dX](?!\d)/g)].map((m) => m[1] ?? ""));
-  const banco = codigos[0]?.banco;
-  if (banco && impressos.length > 0) {
+  for (const banco of impressos.length > 0 ? semRepetir(codigos.map((codigo) => codigo.banco)) : []) {
     const achou = impressos.includes(banco);
     conferencias.push({
       assunto: "Banco",
@@ -137,7 +182,7 @@ function conferirTexto(codigos: CodigoDeBoleto[], texto: string): Conferencia[] 
   return conferencias;
 }
 
-function conferirPix(pix: Pix, boleto: CodigoDeBoleto | undefined, texto: string): Conferencia[] {
+function conferirPix(pix: Pix, boletos: CodigoDeBoleto[], texto: string): Conferencia[] {
   const conferencias: Conferencia[] = [];
   if (!pix.conferenciaCorreta) {
     conferencias.push({
@@ -146,14 +191,16 @@ function conferirPix(pix: Pix, boleto: CodigoDeBoleto | undefined, texto: string
       detalhe: "A conferência no fim do código não bate. Ele foi mudado ou está incompleto.",
     });
   }
-  if (pix.centavos !== null && boleto?.centavos) {
-    const iguais = pix.centavos === boleto.centavos;
+  // Em um carnê, basta o Pix ter o valor de uma das parcelas.
+  const valores = semRepetir(boletos.flatMap(({ centavos }) => (centavos === null ? [] : [emReais(centavos)])));
+  if (pix.centavos !== null && valores.length > 0) {
+    const iguais = valores.includes(emReais(pix.centavos));
     conferencias.push({
       assunto: "Valor do Pix",
       situacao: iguais ? "confere" : "diverge",
       detalhe: iguais
         ? "O Pix e o boleto cobram o mesmo valor."
-        : `O Pix cobra ${emReais(pix.centavos)}, e o boleto cobra ${emReais(boleto.centavos)}.`,
+        : `O Pix cobra ${emReais(pix.centavos)}, e o boleto cobra ${valores.join(" ou ")}.`,
     });
   }
   if (pix.endereco !== null) {
@@ -183,10 +230,15 @@ function conferirPix(pix: Pix, boleto: CodigoDeBoleto | undefined, texto: string
 
 export function conferir(linhas: Linha[], codigos: CodigoNaPagina[]): Conferencia[] {
   const texto = linhas.map((linha) => linha.texto).join("\n");
-  const digitaveis = linhas.flatMap((linha) => procurarLinhasDigitaveis(linha.texto));
+  const digitaveis = linhas.flatMap(({ texto: escrito, pagina }) =>
+    procurarLinhasDigitaveis(escrito).map((codigo) => ({ ...codigo, pagina })),
+  );
   const conteudos = (tipo: CodigoNaPagina["tipo"]) =>
     codigos.filter((codigo) => codigo.tipo === tipo).map((codigo) => codigo.conteudo);
-  const barras = conteudos("barras").map(lerBarras).filter((codigo) => codigo !== null);
+  const barras = codigos.flatMap(({ tipo, conteudo, pagina }) => {
+    const codigo = tipo === "barras" ? lerBarras(conteudo) : null;
+    return codigo ? [{ ...codigo, pagina }] : [];
+  });
 
   const doQr = conteudos("qr").map(lerPix).filter((pix) => pix !== null);
   const escritos = linhas.flatMap((linha) => procurarPix(linha.texto));
@@ -195,13 +247,15 @@ export function conferir(linhas: Linha[], codigos: CodigoNaPagina[]): Conferenci
   const conferencias = conferirCodigos(digitaveis, barras);
   const doBoleto = [...barras, ...digitaveis];
   if (texto !== "") conferencias.push(...conferirTexto(doBoleto, texto));
-  if (pix.length > 1) {
+  const boletos = semRepetir(doBoleto.map((codigo) => codigo.barras)).length;
+  if (pix.length > Math.max(1, boletos)) {
     conferencias.push({
       assunto: "Pix",
       situacao: "diverge",
       detalhe: `Há ${pix.length} códigos Pix diferentes no arquivo.`,
     });
   }
-  for (const um of pix) conferencias.push(...conferirPix(um, doBoleto[0], texto));
-  return conferencias;
+  for (const um of pix) conferencias.push(...conferirPix(um, doBoleto, texto));
+  // As parcelas de um carnê repetem o banco e o recebedor. Uma vez de cada basta.
+  return [...new Map(conferencias.map((c) => [`${c.assunto}|${c.detalhe}`, c])).values()];
 }

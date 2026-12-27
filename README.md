@@ -34,6 +34,8 @@ Um boleto repete os mesmos dados em vários lugares, e quem altera só um deles 
 - o valor, o vencimento e o banco do código com o que está escrito;
 - o valor e o recebedor do Pix com os do boleto.
 
+Um carnê traz vários boletos no mesmo arquivo. Nesse caso, cada linha digitável precisa ter o seu código de barras.
+
 Ele também refaz as contas dos dígitos de conferência. As regras estão em `src/codigos/`.
 
 ### 3. Texto escondido
