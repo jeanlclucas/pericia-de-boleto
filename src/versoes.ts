@@ -10,7 +10,7 @@
  * O número depois de "startxref" é a posição do índice daquela versão.
  */
 
-import { lerDicionario, lerInteiro, pularEspacos } from "./dicionario.ts";
+import { lerDicionario, lerPosicao, pularEspacos, semCodigo, type Dicionario } from "./dicionario.ts";
 
 export interface Versao {
   /** 1 é a mais antiga. */
@@ -47,8 +47,18 @@ function comoTexto(bytes: Uint8Array): string {
 }
 
 interface Indice {
-  /** Posição do índice anterior, se houver. */
-  anterior: number | null;
+  /** Posição do índice anterior: undefined se não houver, null se não der para entender qual é. */
+  anterior: number | null | undefined;
+}
+
+/** Lê o dicionário do objeto /XRef que fica em `posicao`. */
+function lerObjetoXRef(texto: string, posicao: number): Dicionario | null {
+  const objeto = /\s{0,64}\d{1,10}\s{1,10}\d{1,5}\s{1,10}obj/y;
+  objeto.lastIndex = posicao;
+  if (!objeto.test(texto)) return null;
+  const comeco = objeto.lastIndex;
+  const dicionario = lerDicionario(texto.slice(comeco, comeco + DICIONARIO_MAXIMO), 0);
+  return semCodigo(dicionario?.valores.get("Type") ?? "") === "/XRef" ? dicionario : null;
 }
 
 /** Lê o índice que fica em `posicao`. Existem dois formatos: a tabela "xref" e o objeto /XRef. */
@@ -66,16 +76,17 @@ function lerIndice(texto: string, posicao: number): Indice | null {
     }
     if (!texto.startsWith("trailer", i)) return null;
     const trailer = lerDicionario(texto.slice(i + 7, i + 7 + DICIONARIO_MAXIMO), 0);
-    return trailer && { anterior: lerInteiro(trailer, "Prev") };
+    if (!trailer) return null;
+    const anterior = lerPosicao(trailer, "Prev");
+    // Um arquivo pode usar os dois formatos juntos, e aí o objeto /XRef também aponta para trás.
+    const complemento = lerPosicao(trailer, "XRefStm");
+    if (anterior !== undefined || typeof complemento !== "number") return { anterior };
+    const objeto = lerObjetoXRef(texto, complemento);
+    return { anterior: objeto ? lerPosicao(objeto, "Prev") : undefined };
   }
 
-  const objeto = /\d{1,10}\s{1,10}\d{1,5}\s{1,10}obj/y;
-  objeto.lastIndex = inicio;
-  if (!objeto.test(texto)) return null;
-  const comeco = objeto.lastIndex;
-  const dicionario = lerDicionario(texto.slice(comeco, comeco + DICIONARIO_MAXIMO), 0);
-  if (dicionario?.valores.get("Type") !== "/XRef") return null;
-  return { anterior: lerInteiro(dicionario, "Prev") };
+  const objeto = lerObjetoXRef(texto, inicio);
+  return objeto && { anterior: lerPosicao(objeto, "Prev") };
 }
 
 /**
@@ -96,7 +107,7 @@ function versaoCompleta(
     visitados.add(posicao);
     const indice = buscarIndice(posicao);
     if (!indice) return false;
-    posicao = indice.anterior;
+    posicao = indice.anterior ?? null;
   }
   return true;
 }
@@ -104,6 +115,7 @@ function versaoCompleta(
 /**
  * Quem altera um PDF pode apagar a marca de fim da versão antiga para esconder que ela existe. Mas o
  * índice novo continua apontando para o antigo. Se nenhuma marca usa esse índice, falta uma versão.
+ * Um apontamento que não dá para entender também conta, porque um leitor de PDF poderia entendê-lo.
  *
  * Em um PDF linearizado, o índice apontado fica mais à frente no arquivo, e não conta.
  */
@@ -112,8 +124,9 @@ function faltaUmaMarca(
   marcados: Set<number>,
 ): boolean {
   return [...marcados].some((posicao) => {
-    const anterior = buscarIndice(posicao)?.anterior ?? null;
-    return anterior !== null && anterior < posicao && !marcados.has(anterior);
+    const anterior = buscarIndice(posicao)?.anterior;
+    if (anterior === undefined) return false;
+    return anterior === null || (anterior < posicao && !marcados.has(anterior));
   });
 }
 

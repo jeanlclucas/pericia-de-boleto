@@ -52,6 +52,11 @@ function fimDaParte(texto: string, inicio: number): number | null {
   return i;
 }
 
+/** Um nome pode trazer letras em código: /#50rev é o mesmo que /Prev. */
+export function semCodigo(nome: string): string {
+  return nome.replace(/#([\dA-Fa-f]{2})/g, (_, codigo: string) => String.fromCharCode(parseInt(codigo, 16)));
+}
+
 export interface Dicionario {
   /** Valores do primeiro nível, como estão escritos no arquivo. */
   valores: Map<string, string>;
@@ -88,7 +93,7 @@ export function lerDicionario(texto: string, posicao: number): Dicionario | null
     const comecaNome = nivel === 0 && parte.startsWith("/") && (nome === null || valor.length > 0);
     if (comecaNome) {
       guardar();
-      nome = parte.slice(1);
+      nome = semCodigo(parte.slice(1));
       continue;
     }
     if (parte === "<<" || parte === "[") nivel++;
@@ -98,8 +103,15 @@ export function lerDicionario(texto: string, posicao: number): Dicionario | null
   }
 }
 
-export function lerInteiro(dicionario: Dicionario, nome: string): number | null {
+/**
+ * Lê uma posição do arquivo. "123", "+123", "123.0" e "123 0 R" valem o mesmo para o pdf.js.
+ *
+ * Devolve undefined se o nome não existe e null se ele existe, mas não dá para entender o valor. A
+ * diferença importa: um valor estranho pode ser uma tentativa de esconder a versão anterior.
+ */
+export function lerPosicao(dicionario: Dicionario, nome: string): number | null | undefined {
   const valor = dicionario.valores.get(nome);
-  if (valor === undefined || !/^\d{1,15}$/.test(valor)) return null;
-  return Number(valor);
+  if (valor === undefined) return undefined;
+  const numero = /^\+?(\d{1,15})(?:\.0*| \d{1,5} R)?$/.exec(valor)?.[1];
+  return numero === undefined ? null : Number(numero);
 }
