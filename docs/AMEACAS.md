@@ -20,9 +20,12 @@ O atacante escolhe cada byte do PDF, inclusive o nome do arquivo. Ele também po
 | Escrever esse apontamento de um jeito incomum, como `/Prev 123.0` ou `/Pre#76` | Ele é entendido como o pdf.js entende. O que não dá para entender também gera o aviso | `golpes.test.ts` e `dicionario.test.ts` |
 | Cobrir o texto com um retângulo e escrever por cima | Os dois textos aparecem no resultado | `conferir.test.ts` |
 | Cobrir o texto com uma imagem, ou usar letras brancas | A página é desenhada com e sem as letras. Se menos da metade de uma linha aparece, ela está escondida e não conta na conferência | `golpes.test.ts` |
-| Mostrar a linha falsa em uma imagem e deixar a verdadeira clara, minúscula ou espremida em um canto | A linha digitável precisa de contraste e tamanho para ser lida. Sem isso, ela não vale como prova, e aparece um aviso | `golpes.test.ts` |
+| Mostrar a linha falsa em uma imagem e deixar a verdadeira clara, minúscula, espremida ou deitada em um canto | A linha digitável precisa de contraste, tamanho e posição para ser lida. Sem isso, ela não vale como prova, e aparece um aviso | `golpes.test.ts` |
+| Deixar a linha verdadeira só em outra página | Um aviso pede para comparar os números | `conferir.test.ts` |
+| Cobrir um pedaço da linha digitável com outro número em imagem | Um vão no meio do número gera um aviso | `golpes.test.ts` |
 | Usar uma caixa de texto que guarda o número certo e mostra o falso | Vale o texto que aparece na página | `golpes.test.ts` |
-| Pôr um QR Code ou um copia e cola que o programa não entende | O conteúdo aparece no resultado, com um aviso | `conferir.test.ts` |
+| Pôr um QR Code ou um copia e cola que o programa não entende | O conteúdo aparece no resultado, com um aviso. Um valor fora do padrão conta como não entendido | `conferir.test.ts` e `codigos.test.ts` |
+| Juntar ao boleto um código de conta ou imposto | Um aviso diz que esse código não foi conferido | `conferir.test.ts` |
 | [Estragar as barras](https://www.contabeis.com.br/noticias/51888/boleto-falso-confira-como-identificar-e-evite-golpes/), para a pessoa digitar o número falso | O resultado diz que só uma parte foi conferida | `golpes.test.ts` |
 | Pôr letras invisíveis no meio da linha digitável | Elas são retiradas antes da leitura | `golpes.test.ts` |
 
@@ -40,7 +43,7 @@ O atacante escolhe cada byte do PDF, inclusive o nome do arquivo. Ele também po
 
 - **Um boleto criado do zero.** Se todos os dados combinam, não há rastro. Vale também para um PDF alterado e depois gerado de novo com o código, as barras e o Pix trocados.
 - **Uma letra que mostra um número e diz ser outro.** Um PDF pode trazer uma fonte em que o desenho do 9 está registrado como 1. O programa lê o que está registrado e não percebe a diferença. Quem usa as barras paga certo, mas quem digita o que vê paga errado.
-- **Uma linha falsa em uma imagem, com a verdadeira bem legível em outro lugar.** O programa não lê números dentro de imagens. As duas ficam à vista, e só quem compara percebe.
+- **Uma linha falsa em uma imagem, com a verdadeira bem legível em outro lugar.** O programa não lê números dentro de imagens. As duas ficam à vista, e só quem compara percebe. Também não nota um remendo em imagem sobre até três números da linha.
 - **Um QR Code que o leitor não encontra,** como um muito enfeitado. O programa não sabe que ele está ali.
 - **Um arquivo que gasta muita memória de outro jeito.** O navegador não deixa limitar a memória de uma parte da página. No pior caso, a aba fecha.
 - **Um [ataque de sombra](https://www.ndss-symposium.org/ndss-paper/shadow-attacks-hiding-and-replacing-content-in-signed-pdfs) em um PDF assinado.** O programa mostra as versões, mas não diz se a assinatura vale.
