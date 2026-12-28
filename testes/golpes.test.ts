@@ -104,8 +104,10 @@ test("a linha digitável precisa dar para ler", async () => {
   for (const [truque, desenho] of Object.entries({
     clara: escrita("0.9 g"),
     minúscula: escrita("0 g", 1),
-    "letra de 2 pontos": escrita("0 g", 2),
-    espremida: escrita("0 g 5 Tz"),
+    "letra de 5 pontos": escrita("0 g", 5),
+    espremida: escrita("0 g 15 Tz", 14),
+    "coberta no meio": `${escrita("0 g")} 1 g 118 698 40 12 re f`,
+    "branca e girada": `1 g BT /F 11 Tf 0 1 -1 0 300 200 Tm (${NUMERO}) Tj ET`,
   })) {
     // Em letras espremidas, os espaços somem da leitura.
     const semEspacos = (await escondidosEm(desenho)).map((linha) => linha.replaceAll(" ", ""));
@@ -115,6 +117,9 @@ test("a linha digitável precisa dar para ler", async () => {
     preta: escrita("0 g"),
     "cinza médio": escrita("0.5 g"),
     "letra de 6 pontos": escrita("0 g", 6),
+    "letra de 6 pontos em outra altura": escrita("0 g", 6, 700.2),
+    "em pedaços":
+      "BT /F 11 Tf 50 700 Td (00091.11113) Tj 75 0 Td (11111.111115) Tj 80 0 Td (11111.111115) Tj 80 0 Td (8) Tj 18 0 Td (16920000015000) Tj ET",
     // O recibo pode repetir o número em letra miúda. Se ele também está bem visível, não é truque.
     repetida: `${escrita("0 g")} ${escrita("0 g", 2, 100)}`,
   })) {

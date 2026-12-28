@@ -16,15 +16,26 @@ import { caixaDaLinha, type Caixa } from "./diferencas.ts";
 import { desenhar, PAGINAS_DESENHADAS } from "./imagens.ts";
 import { comPdfAberto, type Linha } from "./texto.ts";
 
-const ESCALA = 2;
+/** Com 3 pixels por ponto, dá para medir a altura de letras miúdas. */
+const ESCALA = 3;
 /** Soma das diferenças de vermelho, verde e azul. Letras quase brancas também contam como escondidas. */
 const DIFERENCA_MINIMA = 60;
 
-/** Para a linha digitável: um cinza médio sobre o branco, e letras com pelo menos 1 mm. */
-const DIFERENCA_PARA_LER = 300;
-const ALTURA_PARA_LER = 3;
+/** Para a linha digitável: um cinza médio sobre o branco, e números com pelo menos 1,4 mm. */
+const DIFERENCA_PARA_LER = 360;
+const ALTURA_PARA_LER = 3.9;
 /** Em pontos por letra. Um número espremido também não dá para ler. */
 const LARGURA_PARA_LER = 1.5;
+/** Em letras. Um espaço vazio maior que este, no meio do número, é um pedaço coberto. */
+const VAO_PARA_LER = 4;
+
+interface Visivel {
+  visiveis: number;
+  total: number;
+  /** A altura das letras e o maior espaço sem letras, de 0 a 1, em relação à página. */
+  altura: number;
+  vao: number;
+}
 
 /**
  * Conta em quantas partes da linha as letras aparecem. Cada parte é mais ou menos do tamanho de uma
@@ -36,7 +47,7 @@ function partesVisiveis(
   b: ImageData,
   caixa: Caixa,
   minima: number,
-): { visiveis: number; total: number; altura: number } {
+): Visivel {
   const inicioX = Math.max(0, Math.floor(caixa.x * a.width));
   const inicioY = Math.max(0, Math.floor(caixa.y * a.height));
   const fimX = Math.min(a.width, Math.ceil((caixa.x + caixa.largura) * a.width));
@@ -44,6 +55,7 @@ function partesVisiveis(
   const lado = Math.max(1, fimY - inicioY);
   const partes = new Set<number>();
   const fileiras = new Set<number>();
+  const colunas = new Set<number>();
   for (let y = inicioY; y < fimY; y++) {
     for (let x = inicioX; x < fimX; x++) {
       const i = (y * a.width + x) * 4;
@@ -52,17 +64,35 @@ function partesVisiveis(
       if (diferenca < minima) continue;
       partes.add(Math.floor((x - inicioX) / lado));
       fileiras.add(y);
+      colunas.add(x);
     }
   }
   const total = Math.ceil((fimX - inicioX) / lado);
-  return { visiveis: partes.size, total, altura: fileiras.size / a.height };
+  let vao = 0;
+  let ultima = inicioX - 1;
+  for (const x of [...[...colunas].sort((m, n) => m - n), fimX]) {
+    vao = Math.max(vao, x - ultima - 1);
+    ultima = x;
+  }
+  return { visiveis: partes.size, total, altura: fileiras.size / a.height, vao: vao / a.width };
 }
 
 /** Uma linha está escondida quando menos da metade dela aparece. */
-function escondida(linha: Linha, { visiveis, total }: { visiveis: number; total: number }): boolean {
+function escondida(linha: Linha, { visiveis, total }: Visivel): boolean {
   // Uma anotação pode ter uma caixa bem maior que o texto, então o número de letras também limita.
   const esperadas = Math.min(total, linha.texto.length * 0.3);
   return visiveis === 0 || visiveis < esperadas / 2;
+}
+
+/** Diz se dá para ler a linha digitável inteira: nítida, com um tamanho razoável e sem pedaço coberto. */
+function daParaLer(linha: Linha, visivel: Visivel, pagina: { width: number; height: number }): boolean {
+  const porLetra = linha.largura / linha.texto.length;
+  return (
+    !escondida(linha, visivel) &&
+    visivel.altura * pagina.height >= ALTURA_PARA_LER &&
+    porLetra >= LARGURA_PARA_LER &&
+    visivel.vao * pagina.width <= porLetra * VAO_PARA_LER
+  );
 }
 
 export function procurarEscondidos(bytes: Uint8Array, linhas: Linha[], senha?: string): Promise<Linha[]> {
@@ -71,8 +101,7 @@ export function procurarEscondidos(bytes: Uint8Array, linhas: Linha[], senha?: s
     const ruins: { linha: Linha; numeros: string[] }[] = [];
     const legiveis = new Set<string>();
     for (let pagina = 1; pagina <= Math.min(pdf.numPages, PAGINAS_DESENHADAS); pagina++) {
-      // Texto inclinado tem largura zero, e não dá para saber que parte da página ele ocupa.
-      const daPagina = linhas.filter((linha) => linha.pagina === pagina && linha.largura > 0);
+      const daPagina = linhas.filter((linha) => linha.pagina === pagina);
       if (daPagina.length === 0) continue;
       const folha = await pdf.getPage(pagina);
       const completa = await desenhar(pdf, folha, ESCALA);
@@ -84,17 +113,20 @@ export function procurarEscondidos(bytes: Uint8Array, linhas: Linha[], senha?: s
       );
       const tamanho = folha.getViewport({ scale: 1 });
       for (const linha of daPagina) {
-        const caixa = caixaDaLinha(linha, tamanho);
         const numeros = procurarLinhasDigitaveis(linha.texto).map((codigo) => codigo.barras);
+        if (linha.largura === 0) {
+          // Texto inclinado tem largura zero, e não dá para saber que parte da página ele ocupa. Uma
+          // marca-d'água pode ser assim, mas uma linha digitável, não.
+          if (numeros.length > 0) ruins.push({ linha, numeros });
+          continue;
+        }
+        const caixa = caixaDaLinha(linha, tamanho);
         if (escondida(linha, partesVisiveis(completa, semLetras, caixa, DIFERENCA_MINIMA))) {
           escondidos.push(linha);
         } else if (numeros.length > 0) {
-          const partes = partesVisiveis(completa, semLetras, caixa, DIFERENCA_PARA_LER);
-          const pequena =
-            partes.altura * tamanho.height < ALTURA_PARA_LER ||
-            linha.largura < linha.texto.length * LARGURA_PARA_LER;
-          if (pequena || escondida(linha, partes)) ruins.push({ linha, numeros });
-          else for (const numero of numeros) legiveis.add(numero);
+          const nitida = partesVisiveis(completa, semLetras, caixa, DIFERENCA_PARA_LER);
+          if (daParaLer(linha, nitida, tamanho)) for (const numero of numeros) legiveis.add(numero);
+          else ruins.push({ linha, numeros });
         }
       }
     }

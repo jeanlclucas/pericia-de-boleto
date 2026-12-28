@@ -76,7 +76,7 @@ export function resumir(analise: Analise): Resumo {
       nivel: "atencao",
       titulo: "Há texto que não aparece ou quase não dá para ler",
       explicacao:
-        "Ele pode estar coberto por uma imagem ou escrito com letras claras ou pequenas demais. Também é comum em documentos escaneados, que guardam o texto lido da foto.",
+        "Ele pode estar coberto por uma imagem ou escrito com letras claras, pequenas ou deitadas. Também é comum em documentos escaneados, que guardam o texto lido da foto.",
     };
   }
   if (avisos.includes("versao-sem-marca") || avisos.includes("versao-ilegivel")) {
