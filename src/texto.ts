@@ -66,9 +66,13 @@ interface AnotacaoDoPdfjs {
 
 type Pedaco = Omit<Linha, "pagina">;
 
-/** Letras invisíveis no meio de um número impediriam o programa de reconhecer o número. */
+/**
+ * Letras invisíveis no meio de um número impediriam o programa de reconhecer o número. Letras muito
+ * espaçadas também: "R$ 150,00" chega aqui como "R $ 1 5 0 , 0 0".
+ */
 function arrumar(texto: string): string {
-  return texto.replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
+  const limpo = texto.replace(/\p{Cf}/gu, "").replace(/\s+/g, " ").trim();
+  return /^\S(?: \S){5,}$/u.test(limpo) ? limpo.replaceAll(" ", "") : limpo;
 }
 
 /**

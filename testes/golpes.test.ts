@@ -200,6 +200,12 @@ test("letras invisíveis não escondem a linha digitável", async () => {
   assert.deepEqual(linhas.map((linha) => linha.texto), [NUMERO]);
 });
 
+test("letras muito espaçadas não atrapalham a leitura", async () => {
+  const desenho = "1.5 Tc BT /F 10 Tf 50 700 Td (R$ 150,00) Tj 0 -20 Td (15/01/2027) Tj ET 0 Tc BT /F 10 Tf 50 600 Td (Loja Exemplo) Tj ET";
+  const { linhas } = await lerTexto(pdfCom(desenho));
+  assert.deepEqual(linhas.map((linha) => linha.texto), ["R$150,00", "15/01/2027", "Loja Exemplo"]);
+});
+
 test("o texto do PDF não controla o terminal", () => {
   const pasta = mkdtempSync(join(tmpdir(), "pericia-"));
   try {
