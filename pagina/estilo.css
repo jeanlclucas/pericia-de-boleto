@@ -152,6 +152,7 @@ figcaption { padding: 8px 14px; font-weight: 700; background: var(--tinta); colo
 .confere .situacao { color: var(--confere); }
 .diverge .situacao { color: var(--alerta); }
 .atencao .situacao { color: var(--tinta); }
+.ausente .situacao { align-self: start; justify-self: start; padding: 2px 8px; border-radius: 4px; background: var(--amarela); color: #1d1a4b; }
 .avisos { padding-bottom: 48px; }
 .avisos li { max-width: 44em; padding-block: 6px; }
 
