@@ -1,7 +1,7 @@
 /** Acha o Pix "copia e cola" escrito na página, mesmo quando ele ocupa várias linhas. */
 
 import { lerPix, procurarPix } from "./codigos/pix.ts";
-import type { Linha } from "./texto.ts";
+import { linhaDeBaixo, type Linha } from "./texto.ts";
 
 /** Um código tem menos de mil letras. Em letra miúda, isso cabe em poucas linhas. */
 const LINHAS_MAXIMAS = 8;
@@ -9,23 +9,6 @@ const LINHAS_MAXIMAS = 8;
 const LEITURAS_MAXIMAS = 64;
 
 const COMECO = /(?<!\d)000201(?=\d{4}|\d{0,3}$)/;
-
-/** A linha logo abaixo, com letras do mesmo tamanho. */
-function linhaDeBaixo(linha: Linha, linhas: Linha[]): Linha | undefined {
-  return linhas
-    .filter((outra) => {
-      const descida = linha.y - outra.y;
-      return (
-        outra.pagina === linha.pagina &&
-        descida > linha.altura * 0.5 &&
-        descida < linha.altura * 2.5 &&
-        Math.abs(outra.altura - linha.altura) < linha.altura * 0.2 &&
-        outra.x < linha.x + linha.largura &&
-        outra.x + outra.largura > linha.x
-      );
-    })
-    .sort((a, b) => b.y - a.y || Math.abs(a.x - linha.x) - Math.abs(b.x - linha.x))[0];
-}
 
 function lerAPartirDe(linha: Linha, comeco: number, linhas: Linha[]): string | null {
   // Um nome pode ser cortado bem no espaço, que some no fim da linha. Por isso cada quebra tem duas

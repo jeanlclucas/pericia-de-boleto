@@ -17,14 +17,16 @@ export const AVISOS: Record<Analise["avisos"][number], string> = {
   "versao-ilegivel": "Uma das versões anteriores não abriu e ficou fora da comparação.",
 };
 
-/** Verdadeiro se alguma parte importante ficou sem conferir. */
-function ficouIncompleta({ conferencias, avisos }: Analise): boolean {
+/** Diz o que ficou sem conferir, ou null se nenhuma parte importante faltou. */
+function oQueFaltou({ conferencias, avisos }: Analise): string | null {
   const principal = conferencias.find(({ assunto }) => assunto === CONFERENCIA_PRINCIPAL);
-  return (
-    principal?.situacao === "ausente" ||
-    avisos.includes("paginas-demais") ||
-    avisos.includes("texto-incompleto")
-  );
+  if (principal?.situacao === "ausente") {
+    return `Não achei sinais de alteração no que deu para ler, mas a conferência mais importante ficou de fora. ${principal.detalhe}`;
+  }
+  if (avisos.includes("paginas-demais") || avisos.includes("texto-incompleto")) {
+    return "Não achei sinais de alteração no que deu para ler. Veja abaixo o que ficou de fora.";
+  }
+  return null;
 }
 
 export interface Resumo {
@@ -114,13 +116,8 @@ export function resumir(analise: Analise): Resumo {
       explicacao: "Não encontrei código de barras nem linha digitável de boleto bancário.",
     };
   }
-  if (ficouIncompleta(analise)) {
-    return {
-      nivel: "atencao",
-      titulo: "Só consegui conferir uma parte",
-      explicacao: "Não achei sinais de alteração no que deu para ler. Veja abaixo o que ficou de fora.",
-    };
-  }
+  const explicacao = oQueFaltou(analise);
+  if (explicacao !== null) return { nivel: "atencao", titulo: "Só consegui conferir uma parte", explicacao };
   return {
     nivel: "neutro",
     titulo: "Não achei sinais de alteração",

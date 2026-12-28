@@ -27,6 +27,7 @@ O atacante escolhe cada byte do PDF, inclusive o nome do arquivo. Ele também po
 | Pôr um QR Code ou um copia e cola que o programa não entende | O conteúdo aparece no resultado, com um aviso. Um valor fora do padrão conta como não entendido, e o copia e cola também é lido em várias linhas | `conferir.test.ts` e `codigos.test.ts` |
 | Juntar ao boleto um código de conta ou imposto | Um aviso diz que esse código não foi conferido | `conferir.test.ts` |
 | [Estragar as barras](https://www.contabeis.com.br/noticias/51888/boleto-falso-confira-como-identificar-e-evite-golpes/), para a pessoa digitar o número falso | O resultado diz que só uma parte foi conferida | `golpes.test.ts` |
+| Quebrar a linha digitável em pedaços e deixar um deles claro ou minúsculo | Os pedaços são juntados, e cada um precisa dar para ler | `golpes.test.ts` e `conferir.test.ts` |
 | Pôr letras invisíveis no meio da linha digitável | Elas são retiradas antes da leitura | `golpes.test.ts` |
 
 ## Atacar quem analisa

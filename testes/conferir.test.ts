@@ -5,7 +5,9 @@ import { analisar } from "../src/analisar.ts";
 import { lerLinhaDigitavel } from "../src/codigos/boleto.ts";
 import { CONFERENCIA_PRINCIPAL, conferir, emReais } from "../src/conferir.ts";
 import { acharCopiaECola } from "../src/copia-e-cola.ts";
+import { lerCodigos } from "../src/imagens.ts";
 import { leitorNode } from "../src/leitor-node.ts";
+import { acharLinhasDigitaveis } from "../src/linha-digitavel.ts";
 import { resumir } from "../src/resumo.ts";
 import { procurarSobrepostos } from "../src/sobrepostos.ts";
 import type { Linha } from "../src/texto.ts";
@@ -105,6 +107,41 @@ test("lê um copia e cola em várias linhas", async () => {
   // Sem o fim, ele não é válido, mas também não some.
   assert.equal(escrever(PIX_FICTICIO.slice(0, 60), "Outro texto").length, 1);
   assert.deepEqual(escrever("Documento 0002011234", "Outro texto"), []);
+});
+
+test("lê a linha digitável com os campos separados", async () => {
+  const { versoes } = await analisar(exemplo("original"), leitorNode);
+  const linhas = versoes[0]?.texto?.linhas ?? [];
+  const inteira = linhas.find(({ texto }) => /^\d{5}\./.test(texto));
+  assert.ok(inteira);
+  const [esperado] = acharLinhasDigitaveis([inteira]);
+  assert.ok(esperado);
+  const campos = inteira.texto.split(" ");
+  const aoLado = campos.map((texto, i) => ({ ...inteira, texto, x: 100 + i * 90, largura: 60 }));
+  const ler = (escritas: Linha[]) => acharLinhasDigitaveis(escritas).map((codigo) => codigo.barras);
+  assert.deepEqual(ler(aoLado), [esperado.barras]);
+  const emDuas = [campos.slice(0, 3), campos.slice(3)].map((parte, i) => ({
+    ...inteira,
+    texto: parte.join(" "),
+    y: inteira.y - i * 12,
+  }));
+  assert.deepEqual(ler(emDuas), [esperado.barras]);
+  assert.deepEqual(ler([{ ...inteira, texto: campos.join(" | ") }]), [esperado.barras]);
+  // Um valor trocado no fim do número precisa aparecer como erro, e não sumir.
+  const valorTrocado = aoLado.map((linha, i) => (i === 4 ? { ...linha, texto: "16920000099000" } : linha));
+  assert.deepEqual(acharLinhasDigitaveis(valorTrocado).map((codigo) => codigo.digitosCorretos), [false]);
+  // Números soltos que só têm o tamanho certo não são uma linha digitável.
+  const acaso = aoLado.map((linha, i) => (i === 1 ? { ...linha, texto: "12345.678901" } : linha));
+  assert.deepEqual(ler(acaso), []);
+});
+
+test("sem a linha digitável, o resultado diz que a conferência ficou incompleta", async () => {
+  const analise = await analisar(exemplo("original"), leitorNode);
+  const linhas = (analise.versoes[0]?.texto?.linhas ?? []).filter(({ texto }) => !/^\d{5}\./.test(texto));
+  const codigos = await lerCodigos(exemplo("original"), undefined, leitorNode);
+  const resumo = resumir({ ...analise, conferencias: conferir(linhas, codigos) });
+  assert.equal(resumo.nivel, "atencao");
+  assert.match(resumo.explicacao, /não encontrei a linha digitável/);
 });
 
 test("avisa quando há um código de conta junto do boleto", async () => {

@@ -7,7 +7,7 @@ import { comparar, type Mudanca } from "./comparar.ts";
 import { conferir, type Conferencia } from "./conferir.ts";
 import { procurarEscondidos } from "./escondidos.ts";
 import { lerCodigos, PAGINAS_DESENHADAS, type CodigoNaPagina, type LeitorDeCodigos } from "./imagens.ts";
-import { procurarSobrepostos, temConteudo, type Sobreposicao } from "./sobrepostos.ts";
+import { procurarSobrepostos, type Sobreposicao } from "./sobrepostos.ts";
 import { lerTexto, temImagemGrandeDemais, type Linha, type TextoDoPdf } from "./texto.ts";
 import { ArquivoInvalido, recuperar, separarVersoes, type Aviso, type Versao } from "./versoes.ts";
 
@@ -127,8 +127,7 @@ export async function analisar(
   }
 
   const linhas = historico.versoes.at(-1)?.texto?.linhas ?? [];
-  const comConteudo = linhas.filter((linha) => temConteudo(linha.texto));
-  const escondidos = await procurarEscondidos(bytes, comConteudo, senha);
+  const escondidos = await procurarEscondidos(bytes, linhas, senha);
   // A conferência usa só o que a pessoa vê. Um número escondido não pode servir de prova.
   const visiveis = linhas.filter((linha) => !escondidos.includes(linha));
   return {

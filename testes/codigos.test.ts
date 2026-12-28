@@ -13,7 +13,7 @@ test("lê o exemplo do manual do banco", () => {
   assert.equal(codigo?.banco, "033");
   assert.equal(codigo.centavos, 27371);
   assert.equal(codigo.digitosCorretos, true);
-  assert.deepEqual(lerLinhaDigitavel(LINHA), codigo);
+  assert.deepEqual(lerLinhaDigitavel(LINHA), { ...codigo, camposCorretos: true });
 });
 
 test("qualquer número trocado na linha digitável é percebido", () => {

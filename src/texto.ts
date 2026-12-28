@@ -9,8 +9,6 @@ import {
   type PDFDocumentProxy,
 } from "pdfjs-dist/legacy/build/pdf.mjs";
 
-import { procurarLinhasDigitaveis } from "./codigos/boleto.ts";
-
 export interface Linha {
   pagina: number;
   texto: string;
@@ -39,6 +37,26 @@ export class SenhaNecessaria extends Error {
     super(senhaErrada ? "A senha não abre este PDF." : "Este PDF precisa de senha.");
     this.senhaErrada = senhaErrada;
   }
+}
+
+/** O primeiro campo de uma linha digitável, como "00091.11113". */
+export const COMECO_DA_LINHA = /(?<!\d)\d{5}[.\s]?\d{5}(?!\d)/;
+
+/** A linha logo abaixo, com letras do mesmo tamanho. */
+export function linhaDeBaixo(linha: Linha, linhas: Linha[]): Linha | undefined {
+  return linhas
+    .filter((outra) => {
+      const descida = linha.y - outra.y;
+      return (
+        outra.pagina === linha.pagina &&
+        descida > linha.altura * 0.5 &&
+        descida < linha.altura * 2.5 &&
+        Math.abs(outra.altura - linha.altura) < linha.altura * 0.2 &&
+        outra.x < linha.x + linha.largura &&
+        outra.x + outra.largura > linha.x
+      );
+    })
+    .sort((a, b) => b.y - a.y || Math.abs(a.x - linha.x) - Math.abs(b.x - linha.x))[0];
 }
 
 /** Um boleto tem uma ou duas páginas. Os limites evitam que um arquivo enorme trave o programa. */
@@ -124,7 +142,7 @@ function juntarEmLinhas(pedacos: Pedaco[], pagina: number): Linha[] {
  * mas uma linha digitável que ninguém viu não pode servir de prova.
  */
 function podeUsarGuardado(campo: boolean, guardado: unknown): boolean {
-  return campo && typeof guardado === "string" && procurarLinhasDigitaveis(guardado).length === 0;
+  return campo && typeof guardado === "string" && !COMECO_DA_LINHA.test(guardado);
 }
 
 /**

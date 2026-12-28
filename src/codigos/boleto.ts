@@ -62,8 +62,13 @@ export function lerBarras(barras: string): CodigoDeBoleto | null {
   };
 }
 
+export interface LinhaDigitavel extends CodigoDeBoleto {
+  /** Verdadeiro se os três primeiros campos batem, mesmo que o resto do número tenha um erro. */
+  camposCorretos: boolean;
+}
+
 /** Lê os 47 números da linha digitável, com ou sem pontos e espaços. */
-export function lerLinhaDigitavel(linha: string): CodigoDeBoleto | null {
+export function lerLinhaDigitavel(linha: string): LinhaDigitavel | null {
   const n = linha.replace(/[.\s-]/g, "");
   if (!/^\d{47}$/.test(n)) return null;
   const campos = [n.slice(0, 10), n.slice(10, 21), n.slice(21, 32)];
@@ -71,7 +76,7 @@ export function lerLinhaDigitavel(linha: string): CodigoDeBoleto | null {
   const codigo = lerBarras(n.slice(0, 4) + n.slice(32, 47) + livre);
   if (!codigo) return null;
   const camposCorretos = campos.every((campo) => modulo10(campo.slice(0, -1)) === Number(campo.at(-1)));
-  return { ...codigo, digitosCorretos: codigo.digitosCorretos && camposCorretos };
+  return { ...codigo, camposCorretos, digitosCorretos: codigo.digitosCorretos && camposCorretos };
 }
 
 /** Contas de luz, água e impostos têm outro formato: 44 números nas barras e 48 na linha, começando com 8. */
@@ -84,7 +89,7 @@ export function procurarContas(texto: string): string[] {
 const LINHA_DIGITAVEL =
   /(?<!\d)\d{5}[.\s]?\d{5}\s{0,5}\d{5}[.\s]?\d{6}\s{0,5}\d{5}[.\s]?\d{6}\s{0,5}\d\s{0,5}\d{14}(?!\d)/g;
 
-export function procurarLinhasDigitaveis(texto: string): CodigoDeBoleto[] {
+export function procurarLinhasDigitaveis(texto: string): LinhaDigitavel[] {
   return [...texto.matchAll(LINHA_DIGITAVEL)]
     .map((achado) => lerLinhaDigitavel(achado[0]))
     .filter((codigo) => codigo !== null);

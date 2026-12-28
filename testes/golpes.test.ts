@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { analisar, primeiraEAtual } from "../src/analisar.ts";
 import { procurarEscondidos } from "../src/escondidos.ts";
 import { leitorNode } from "../src/leitor-node.ts";
+import { acharLinhasDigitaveis } from "../src/linha-digitavel.ts";
 import { resumir } from "../src/resumo.ts";
 import { lerTexto } from "../src/texto.ts";
 import { separarVersoes } from "../src/versoes.ts";
@@ -198,6 +199,18 @@ test("letras invisíveis não escondem a linha digitável", async () => {
   const nota = `<< /Type /Annot /Subtype /FreeText /Rect [50 700 400 720] /Contents <FEFF${disfarcado}> >>`;
   const { linhas } = await lerTexto(pdfCom("", { atributos: `/MediaBox [0 0 595 842] /Annots [${nota}]` }));
   assert.deepEqual(linhas.map((linha) => linha.texto), [NUMERO]);
+});
+
+test("cada pedaço de uma linha digitável quebrada também precisa dar para ler", async () => {
+  const [a, b, c, d, e] = NUMERO.split(" ");
+  const escrever = (fim: string, cor: string) => `BT /F 9 Tf 50 700 Td (${a} ${b} ${c} ${d}) Tj ${cor} 60 -11 Td (${fim}) Tj ET`;
+  assert.deepEqual(await escondidosEm(escrever(String(e), "0 g")), []);
+  assert.deepEqual(await escondidosEm(escrever(String(e), "0.8 g")), [e]);
+  // Um pedaço repetido e invisível não pode desviar a busca do pedaço que está claro demais.
+  const repetido = `BT /F 9 Tf 1 g 50 700 Td (${a}) Tj 0 g 0 -60 Td (${a}) Tj 1 g 80 0 Td (${b}) Tj 0.8 g 80 0 Td (${b}) Tj 0 g 80 0 Td (${c}) Tj 80 0 Td (${d}) Tj 40 0 Td (${e}) Tj ET`;
+  const { linhas } = await lerTexto(pdfCom(repetido));
+  const escondidos = await procurarEscondidos(pdfCom(repetido), linhas);
+  assert.deepEqual(acharLinhasDigitaveis(linhas.filter((linha) => !escondidos.includes(linha))), []);
 });
 
 test("letras muito espaçadas não atrapalham a leitura", async () => {

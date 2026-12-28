@@ -5,9 +5,10 @@
  * QR Code do Pix e no texto. Quem altera só um deles deixa uma diferença.
  */
 
-import { lerBarras, procurarContas, procurarLinhasDigitaveis, type CodigoDeBoleto } from "./codigos/boleto.ts";
+import { lerBarras, procurarContas, type CodigoDeBoleto } from "./codigos/boleto.ts";
 import { lerPix, type Pix } from "./codigos/pix.ts";
 import { acharCopiaECola } from "./copia-e-cola.ts";
+import { acharLinhasDigitaveis } from "./linha-digitavel.ts";
 import { PAGINAS_DESENHADAS, type CodigoNaPagina } from "./imagens.ts";
 import type { Linha } from "./texto.ts";
 
@@ -46,13 +47,13 @@ function semRepetir(valores: string[]): string[] {
   return [...new Set(valores)];
 }
 
-/** Em um boleto inteiro, dá para fazer esta conferência. */
-export const CONFERENCIA_PRINCIPAL = "Código de barras e linha digitável";
-
 /** Um código e a página em que ele aparece. */
 interface CodigoAchado extends CodigoDeBoleto {
   pagina: number;
 }
+
+/** Em um boleto inteiro, dá para fazer esta conferência. */
+export const CONFERENCIA_PRINCIPAL = "Código de barras e linha digitável";
 
 function semPar(codigos: CodigoAchado[], outros: CodigoAchado[]): CodigoAchado[] {
   return codigos.filter((codigo) => !outros.some((outro) => outro.barras === codigo.barras));
@@ -76,7 +77,7 @@ function compararLinhasEBarras(
     return { situacao: "ausente", detalhe: "Não encontrei nenhum dos dois." };
   }
   if (linhas.length === 0) {
-    const detalhe = "Li o código de barras, mas não encontrei a linha digitável como texto.";
+    const detalhe = "Li o código de barras, mas não encontrei a linha digitável, o número que se digita para pagar.";
     return { situacao: "ausente", detalhe };
   }
   if (barras.length === 0) {
@@ -248,9 +249,7 @@ function conferirPix(pix: Pix, boletos: CodigoDeBoleto[], texto: string): Confer
 
 export function conferir(linhas: Linha[], codigos: CodigoNaPagina[]): Conferencia[] {
   const texto = linhas.map((linha) => linha.texto).join("\n");
-  const digitaveis = linhas.flatMap(({ texto: escrito, pagina }) =>
-    procurarLinhasDigitaveis(escrito).map((codigo) => ({ ...codigo, pagina })),
-  );
+  const digitaveis = acharLinhasDigitaveis(linhas);
   const conteudos = (tipo: CodigoNaPagina["tipo"]) =>
     codigos.filter((codigo) => codigo.tipo === tipo).map((codigo) => codigo.conteudo);
   const barras = codigos.flatMap(({ tipo, conteudo, pagina }) => {

@@ -11,9 +11,10 @@
 
 import { OPS } from "pdfjs-dist/legacy/build/pdf.mjs";
 
-import { procurarLinhasDigitaveis } from "./codigos/boleto.ts";
 import { caixaDaLinha, type Caixa } from "./diferencas.ts";
 import { desenhar, PAGINAS_DESENHADAS } from "./imagens.ts";
+import { acharLinhasDigitaveis, podeSerPedaco } from "./linha-digitavel.ts";
+import { temConteudo } from "./sobrepostos.ts";
 import { comPdfAberto, type Linha } from "./texto.ts";
 
 /** Com 3 pixels por ponto, dá para medir a altura de letras miúdas. */
@@ -98,10 +99,11 @@ function daParaLer(linha: Linha, visivel: Visivel, pagina: { width: number; heig
 export function procurarEscondidos(bytes: Uint8Array, linhas: Linha[], senha?: string): Promise<Linha[]> {
   return comPdfAberto(bytes, senha, async (pdf) => {
     const escondidos: Linha[] = [];
-    const ruins: { linha: Linha; numeros: string[] }[] = [];
-    const legiveis = new Set<string>();
+    const ruins = new Set<Linha>();
     for (let pagina = 1; pagina <= Math.min(pdf.numPages, PAGINAS_DESENHADAS); pagina++) {
-      const daPagina = linhas.filter((linha) => linha.pagina === pagina);
+      const daPagina = linhas.filter(
+        ({ pagina: onde, texto }) => onde === pagina && (temConteudo(texto) || podeSerPedaco(texto)),
+      );
       if (daPagina.length === 0) continue;
       const folha = await pdf.getPage(pagina);
       const completa = await desenhar(pdf, folha, ESCALA);
@@ -113,27 +115,35 @@ export function procurarEscondidos(bytes: Uint8Array, linhas: Linha[], senha?: s
       );
       const tamanho = folha.getViewport({ scale: 1 });
       for (const linha of daPagina) {
-        const numeros = procurarLinhasDigitaveis(linha.texto).map((codigo) => codigo.barras);
         if (linha.largura === 0) {
           // Texto inclinado tem largura zero, e não dá para saber que parte da página ele ocupa. Uma
           // marca-d'água pode ser assim, mas uma linha digitável, não.
-          if (numeros.length > 0) ruins.push({ linha, numeros });
+          if (podeSerPedaco(linha.texto)) ruins.add(linha);
           continue;
         }
         const caixa = caixaDaLinha(linha, tamanho);
         if (escondida(linha, partesVisiveis(completa, semLetras, caixa, DIFERENCA_MINIMA))) {
-          escondidos.push(linha);
-        } else if (numeros.length > 0) {
+          // Sozinho, um pedaço muito curto não diz nada. Ele só importa se fizer parte do número.
+          if (temConteudo(linha.texto)) escondidos.push(linha);
+          else ruins.add(linha);
+        } else if (podeSerPedaco(linha.texto)) {
           const nitida = partesVisiveis(completa, semLetras, caixa, DIFERENCA_PARA_LER);
-          if (daParaLer(linha, nitida, tamanho)) for (const numero of numeros) legiveis.add(numero);
-          else ruins.push({ linha, numeros });
+          if (!daParaLer(linha, nitida, tamanho)) ruins.add(linha);
         }
       }
     }
-    // Repetir em letra miúda um número que já está bem visível não esconde nada.
-    escondidos.push(
-      ...ruins.filter(({ numeros }) => !numeros.every((numero) => legiveis.has(numero))).map(({ linha }) => linha),
-    );
+    // Repetir em letra miúda um número que já está bem visível não esconde nada. Sem os pedaços retirados,
+    // os que sobraram podem formar outro número, e por isso a busca se repete.
+    let novos: Linha[];
+    do {
+      const codigos = acharLinhasDigitaveis(linhas.filter((linha) => !escondidos.includes(linha)));
+      const legiveis = new Set(
+        codigos.filter(({ pedacos }) => !pedacos.some((linha) => ruins.has(linha))).map(({ barras }) => barras),
+      );
+      const semProva = codigos.filter(({ barras }) => !legiveis.has(barras)).flatMap(({ pedacos }) => pedacos);
+      novos = [...new Set(semProva)].filter((linha) => ruins.has(linha));
+      escondidos.push(...novos);
+    } while (novos.length > 0);
     return escondidos;
   });
 }
