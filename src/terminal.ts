@@ -70,7 +70,7 @@ function relatorio(analise: Analise): string {
     partes.push(`    por baixo: ${limpar(porBaixo.texto)}`, `    por cima:  ${limpar(porCima.texto)}`);
   }
   if (escondidos.length > 0) {
-    partes.push("", "Há texto no arquivo que não aparece na página:");
+    partes.push("", "Há texto que não aparece ou quase não dá para ler:");
     partes.push(...escondidos.slice(0, 50).map((linha) => `    ${limpar(linha.texto)}`));
   }
   partes.push("", "Conferência do documento atual:");

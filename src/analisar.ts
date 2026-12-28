@@ -43,7 +43,7 @@ export interface Analise extends Historico {
   /** As três listas abaixo tratam só da versão atual. */
   conferencias: Conferencia[];
   sobrepostos: Sobreposicao[];
-  /** Linhas que estão no arquivo, mas não aparecem na página. */
+  /** Linhas que estão no arquivo, mas não aparecem na página ou quase não dá para ler. */
   escondidos: Linha[];
 }
 

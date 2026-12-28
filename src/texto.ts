@@ -9,6 +9,8 @@ import {
   type PDFDocumentProxy,
 } from "pdfjs-dist/legacy/build/pdf.mjs";
 
+import { procurarLinhasDigitaveis } from "./codigos/boleto.ts";
+
 export interface Linha {
   pagina: number;
   texto: string;
@@ -56,6 +58,9 @@ interface AnotacaoDoPdfjs {
   hidden?: boolean;
   fieldValue?: unknown;
   contentsObj?: { str?: string };
+  hasAppearance?: boolean;
+  /** O texto que a anotação desenha na tela. */
+  textContent?: string[];
   rect?: number[];
 }
 
@@ -111,6 +116,14 @@ function juntarEmLinhas(pedacos: Pedaco[], pagina: number): Linha[] {
 }
 
 /**
+ * O pdf.js nem sempre consegue ler o texto que um campo desenha. O que está guardado nele ainda ajuda,
+ * mas uma linha digitável que ninguém viu não pode servir de prova.
+ */
+function podeUsarGuardado(campo: boolean, guardado: unknown): boolean {
+  return campo && typeof guardado === "string" && procurarLinhasDigitaveis(guardado).length === 0;
+}
+
+/**
  * Textos colados por cima e campos preenchidos aparecem na tela, mas não fazem parte do texto da
  * página. Comentários e botões ficam de fora, porque o conteúdo deles não aparece escrito.
  */
@@ -121,7 +134,11 @@ function textoDaAnotacao(
 ): Linha | null {
   const campo = anotacao.fieldType === "Tx" || anotacao.fieldType === "Ch";
   if (anotacao.hidden || !(campo || anotacao.subtype === "FreeText")) return null;
-  const valor = campo ? anotacao.fieldValue : anotacao.contentsObj?.str;
+  const guardado = campo ? anotacao.fieldValue : anotacao.contentsObj?.str;
+  // Uma anotação pode guardar um texto e desenhar outro. Vale o que aparece para quem lê.
+  const desenhado = anotacao.hasAppearance ? anotacao.textContent?.join(" ") : undefined;
+  if (anotacao.hasAppearance && desenhado === undefined && !podeUsarGuardado(campo, guardado)) return null;
+  const valor = desenhado ?? guardado;
   if (typeof valor !== "string" || valor.trim() === "") return null;
   const [x1 = 0, y1 = 0, x2 = x1, y2 = y1] = anotacao.rect ?? [];
   const [a = 0, b = 0] = visao.convertToViewportPoint(x1, y1) as number[];
@@ -221,7 +238,7 @@ export function lerTexto(bytes: Uint8Array, senha?: string): Promise<TextoDoPdf>
 /**
  * Procura imagens maiores que o limite nas primeiras páginas.
  *
- * Um PDF de 700 bytes pode dizer que tem uma imagem de 3,6 bilhões de pontos, e abrir isso acaba com
+ * Um PDF de menos de 1 KB pode dizer que tem uma imagem de 3,6 bilhões de pontos, e abrir isso acaba com
  * a memória. O pdf.js pula essas imagens, mas só conta no console. É preciso saber, porque a imagem
  * pulada poderia estar cobrindo um texto, e o desenho mostraria algo diferente do que a pessoa vê.
  */

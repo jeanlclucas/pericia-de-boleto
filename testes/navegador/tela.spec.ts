@@ -124,7 +124,7 @@ test("recusa uma imagem que acabaria com a memória", async ({ page }) => {
 
 test("mostra a linha digitável que foi coberta por uma imagem", async ({ page }) => {
   await enviar(page, "coberto-por-imagem");
-  await expect(titulo(page)).toHaveText("Há texto no arquivo que não aparece na página");
+  await expect(titulo(page)).toHaveText("Há texto que não aparece ou quase não dá para ler");
   await expect(page.getByText("00091.11113 11111.111115 11111.111115 8 16920000015000")).toBeVisible();
   await expect(page.locator(".marca-de-mudanca")).toHaveCount(1);
 });

@@ -14,7 +14,7 @@ import { leitorNode } from "../src/leitor-node.ts";
 import { resumir } from "../src/resumo.ts";
 import { lerTexto } from "../src/texto.ts";
 import { separarVersoes } from "../src/versoes.ts";
-import { bytesDe, exemplo, juntar, pdfCom, textoDe } from "./apoio.ts";
+import { bytesDe, comprimido, exemplo, juntar, pdfCom, textoDe } from "./apoio.ts";
 
 /** Salva o arquivo de novo várias vezes, sem mudar nada na página. */
 function salvarDeNovo(bytes: Uint8Array, vezes: number): Uint8Array {
@@ -61,6 +61,25 @@ test("percebe que a marca da versão antiga foi apagada", async () => {
   }
 });
 
+test("disfarçar o apontamento para a versão antiga não esconde que ela existe", async () => {
+  const texto = textoDe(exemplo("alterado"));
+  const ultima = texto.lastIndexOf("startxref");
+  const semMarca = texto.slice(0, ultima).replaceAll("startxref", "         ") + texto.slice(ultima);
+  const prev = /\/Prev (\d+)/.exec(semMarca);
+  assert.ok(prev?.[1]);
+  // O último índice é o que muda, e nada depois dele depende da posição.
+  for (const disfarce of ["/Prev +N", "/Prev N.0", "/Pre#76 N", "/Prev N 0 R", "/Prev [N]"]) {
+    const { avisos } = separarVersoes(bytesDe(semMarca.replace(prev[0], disfarce.replace("N", prev[1]))));
+    assert.deepEqual(avisos, ["versao-sem-marca"], disfarce);
+  }
+  // O apontamento também pode ficar escondido em um segundo índice, citado pelo primeiro.
+  const corpo = semMarca.slice(0, ultima);
+  const segundo = /startxref\s+(\d+)/.exec(semMarca.slice(ultima))?.[1];
+  const tabela = `xref\n0 1\n0000000000 65535 f \ntrailer\n<< /Size 11 /Root 5 0 R /XRefStm ${segundo} >>\n`;
+  const comDois = `${corpo}${tabela}startxref\n${corpo.length}\n%%EOF\n`;
+  assert.deepEqual(separarVersoes(bytesDe(comDois)).avisos, ["versao-sem-marca"]);
+});
+
 test("percebe a linha digitável coberta por uma imagem", async () => {
   const analise = await analisar(exemplo("coberto-por-imagem"), leitorNode);
   assert.deepEqual(
@@ -69,7 +88,7 @@ test("percebe a linha digitável coberta por uma imagem", async () => {
   );
   // O número coberto não pode servir de prova de que o boleto está certo.
   assert.ok(!analise.conferencias.some(({ assunto }) => assunto === "Dígitos da linha digitável"));
-  assert.equal(resumir(analise).titulo, "Há texto no arquivo que não aparece na página");
+  assert.equal(resumir(analise).titulo, "Há texto que não aparece ou quase não dá para ler");
 });
 
 async function escondidosEm(desenho: string, atributos?: string): Promise<string[]> {
@@ -77,6 +96,47 @@ async function escondidosEm(desenho: string, atributos?: string): Promise<string
   const { linhas } = await lerTexto(bytes);
   return (await procurarEscondidos(bytes, linhas)).map((linha) => linha.texto);
 }
+
+const NUMERO = "00091.11113 11111.111115 11111.111115 8 16920000015000";
+
+test("a linha digitável precisa dar para ler", async () => {
+  const escrita = (antes: string, corpo = 11, y = 700) => `${antes} BT /F ${corpo} Tf 50 ${y} Td (${NUMERO}) Tj ET`;
+  for (const [truque, desenho] of Object.entries({
+    clara: escrita("0.9 g"),
+    minúscula: escrita("0 g", 1),
+    "letra de 2 pontos": escrita("0 g", 2),
+    espremida: escrita("0 g 5 Tz"),
+  })) {
+    // Em letras espremidas, os espaços somem da leitura.
+    const semEspacos = (await escondidosEm(desenho)).map((linha) => linha.replaceAll(" ", ""));
+    assert.deepEqual(semEspacos, [NUMERO.replaceAll(" ", "")], truque);
+  }
+  for (const [comum, desenho] of Object.entries({
+    preta: escrita("0 g"),
+    "cinza médio": escrita("0.5 g"),
+    "letra de 6 pontos": escrita("0 g", 6),
+    // O recibo pode repetir o número em letra miúda. Se ele também está bem visível, não é truque.
+    repetida: `${escrita("0 g")} ${escrita("0 g", 2, 100)}`,
+  })) {
+    assert.deepEqual(await escondidosEm(desenho), [], comum);
+  }
+});
+
+test("em uma anotação, vale o texto que aparece, e não o que está guardado", async () => {
+  const falso = NUMERO.replaceAll("1", "9");
+  const nota = (desenho: string, tipo = `/Subtype /FreeText /Contents (${NUMERO})`) => {
+    const caixa = `/Type /XObject /Subtype /Form /BBox [0 0 400 20] /Resources << /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >>`;
+    const anotacao = `<< /Type /Annot ${tipo} /F 4 /Rect [50 700 450 720] /AP << /N 5 0 R >> >>`;
+    return pdfCom("", { atributos: `/MediaBox [0 0 595 842] /Annots [${anotacao}]`, extras: [comprimido(desenho, caixa)] });
+  };
+  const textos = async (bytes: Uint8Array) => (await lerTexto(bytes)).linhas.map((linha) => linha.texto);
+  assert.deepEqual(await textos(nota(`BT /F 11 Tf 5 5 Td (${falso}) Tj ET`)), [falso]);
+  // Se a anotação só desenha, sem letras, o que está guardado nela não serve de prova.
+  assert.deepEqual(await textos(nota("0 0 100 10 re f")), []);
+  const campo = (valor: string) => `/Subtype /Widget /FT /Tx /T (campo) /V (${valor})`;
+  assert.deepEqual(await textos(nota("0 0 100 10 re f", campo(NUMERO))), []);
+  assert.deepEqual(await textos(nota("0 0 100 10 re f", campo("Curitiba"))), ["Curitiba"]);
+});
 
 test("acha o texto que não aparece, seja qual for o truque", async () => {
   const truques = {
@@ -128,12 +188,11 @@ test("boleto sem código de barras legível não recebe resultado neutro", async
 });
 
 test("letras invisíveis não escondem a linha digitável", async () => {
-  const numero = "00091.11113 11111.111115 11111.111115 8 16920000015000";
   // Um espaço de largura zero (200B) depois de cada letra.
-  const disfarcado = Array.from(numero, (letra) => `00${letra.charCodeAt(0).toString(16)}200B`).join("");
+  const disfarcado = Array.from(NUMERO, (letra) => `00${letra.charCodeAt(0).toString(16)}200B`).join("");
   const nota = `<< /Type /Annot /Subtype /FreeText /Rect [50 700 400 720] /Contents <FEFF${disfarcado}> >>`;
   const { linhas } = await lerTexto(pdfCom("", { atributos: `/MediaBox [0 0 595 842] /Annots [${nota}]` }));
-  assert.deepEqual(linhas.map((linha) => linha.texto), [numero]);
+  assert.deepEqual(linhas.map((linha) => linha.texto), [NUMERO]);
 });
 
 test("o texto do PDF não controla o terminal", () => {

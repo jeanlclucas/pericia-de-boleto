@@ -74,9 +74,9 @@ export function resumir(analise: Analise): Resumo {
   if (escondidos.length > 0) {
     return {
       nivel: "atencao",
-      titulo: "Há texto no arquivo que não aparece na página",
+      titulo: "Há texto que não aparece ou quase não dá para ler",
       explicacao:
-        "Ele pode ter sido coberto por uma imagem. Também é comum em documentos escaneados, que guardam o texto lido da foto.",
+        "Ele pode estar coberto por uma imagem ou escrito com letras claras ou pequenas demais. Também é comum em documentos escaneados, que guardam o texto lido da foto.",
     };
   }
   if (avisos.includes("versao-sem-marca") || avisos.includes("versao-ilegivel")) {
