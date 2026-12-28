@@ -81,11 +81,22 @@ export function lerPix(texto: string): Pix | null {
   };
 }
 
-/** Acha um "copia e cola" escrito na página. Todo código termina com 6304 e quatro letras ou números. */
-export function procurarPix(texto: string): Pix[] {
-  return [...texto.matchAll(/000201.{20,900}?6304[0-9A-Fa-f]{4}/g)]
-    .map((achado) => lerPix(achado[0]))
-    .filter((pix) => pix !== null);
+/** Um arquivo feito para travar o programa poderia trazer milhares de finais falsos. */
+const FINAIS_TESTADOS = 10;
+
+/**
+ * Acha os "copia e cola" escritos na página e devolve cada um inteiro. Todo código termina com 6304
+ * e quatro letras ou números. Esse trecho também pode aparecer por acaso no meio, dentro da chave,
+ * então vale o primeiro final que forma um código válido. Se nenhum formar, vai o maior pedaço.
+ */
+export function procurarPix(texto: string): string[] {
+  return [...texto.matchAll(/(?<!\d)000201(?=\d{4})/g)].flatMap(({ index }) => {
+    const resto = texto.slice(index, index + 1000);
+    const finais = [...resto.matchAll(/6304[0-9A-Fa-f]{4}/g)].slice(0, FINAIS_TESTADOS);
+    const pedacos = finais.map((final) => resto.slice(0, final.index + final[0].length));
+    const inteiro = pedacos.find((pedaco) => lerPix(pedaco) !== null) ?? pedacos.at(-1);
+    return inteiro === undefined ? [] : [inteiro];
+  });
 }
 
 /** Mostra só os dados diferentes entre dois códigos, com nomes que a pessoa entende. */

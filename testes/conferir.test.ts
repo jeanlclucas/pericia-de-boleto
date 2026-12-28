@@ -54,6 +54,23 @@ test("percebe a troca em uma só parcela do carnê", async () => {
   assert.equal((await situacoes("carne-alterado"))["Código de barras e linha digitável"], "diverge");
 });
 
+test("avisa quando não entende um QR Code ou um copia e cola", async () => {
+  const analise = await analisar(exemplo("original"), leitorNode);
+  const [linha] = analise.versoes[0]?.texto?.linhas ?? [];
+  assert.ok(linha);
+  const site = "https://golpe.example/pix";
+  const repetido = "000201000201" + "5802BR".repeat(5) + "6304ABCD";
+  const achadas = conferir(
+    [{ ...linha, texto: repetido }],
+    [{ tipo: "qr", conteudo: site, pagina: 1 }],
+  ).filter((c) => c.situacao === "atencao");
+  assert.deepEqual(achadas.map((c) => c.assunto), ["QR Code", "Pix copia e cola"]);
+  assert.ok(achadas[0]?.detalhe.includes(site));
+  // Mesmo com o resto certo, o resultado deixa de ser neutro.
+  const completa = { ...analise, conferencias: [...analise.conferencias, ...achadas] };
+  assert.equal(resumir(completa).titulo, "Há um detalhe para você conferir");
+});
+
 test("acha o texto antigo por baixo de um remendo, sem versão anterior no arquivo", async () => {
   const { versoes, sobrepostos } = await analisar(exemplo("remendado"), leitorNode);
   assert.equal(versoes.length, 1);

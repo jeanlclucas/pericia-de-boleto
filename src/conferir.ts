@@ -182,6 +182,16 @@ function conferirTexto(codigos: CodigoDeBoleto[], texto: string): Conferencia[] 
   return conferencias;
 }
 
+/** Um código que o programa não entende pode levar a um pagamento que ninguém conferiu. */
+function avisarCodigoDesconhecido(assunto: string, conteudo: string): Conferencia {
+  const curto = conteudo.length > 60 ? `${conteudo.slice(0, 60)}...` : conteudo;
+  return {
+    assunto,
+    situacao: "atencao",
+    detalhe: `Há um código que não consegui ler como Pix. Ele diz "${curto}". Não pague por ele sem conferir quem recebe.`,
+  };
+}
+
 function conferirPix(pix: Pix, boletos: CodigoDeBoleto[], texto: string): Conferencia[] {
   const conferencias: Conferencia[] = [];
   if (!pix.conferenciaCorreta) {
@@ -240,9 +250,10 @@ export function conferir(linhas: Linha[], codigos: CodigoNaPagina[]): Conferenci
     return codigo ? [{ ...codigo, pagina }] : [];
   });
 
-  const doQr = conteudos("qr").map(lerPix).filter((pix) => pix !== null);
+  const qrs = conteudos("qr");
   const escritos = linhas.flatMap((linha) => procurarPix(linha.texto));
-  const pix = [...new Map([...doQr, ...escritos].map((p) => [JSON.stringify(p), p])).values()];
+  const lidos = [...qrs, ...escritos].map(lerPix).filter((pix) => pix !== null);
+  const pix = [...new Map(lidos.map((p) => [JSON.stringify(p), p])).values()];
 
   const conferencias = conferirCodigos(digitaveis, barras);
   const doBoleto = [...barras, ...digitaveis];
@@ -256,6 +267,10 @@ export function conferir(linhas: Linha[], codigos: CodigoNaPagina[]): Conferenci
     });
   }
   for (const um of pix) conferencias.push(...conferirPix(um, doBoleto, texto));
+  for (const [assunto, conteudos] of [["QR Code", qrs], ["Pix copia e cola", escritos]] as const) {
+    const desconhecidos = conteudos.filter((conteudo) => lerPix(conteudo) === null);
+    conferencias.push(...desconhecidos.map((conteudo) => avisarCodigoDesconhecido(assunto, conteudo)));
+  }
   // As parcelas de um carnê repetem o banco e o recebedor. Uma vez de cada basta.
   return [...new Map(conferencias.map((c) => [`${c.assunto}|${c.detalhe}`, c])).values()];
 }

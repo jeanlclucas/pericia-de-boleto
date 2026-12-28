@@ -83,7 +83,10 @@ test("recusa o que não é um Pix", () => {
 });
 
 test("acha o copia e cola no meio do texto", () => {
-  assert.equal(procurarPix(`Pague com Pix: ${PIX} Obrigado`)[0]?.conferenciaCorreta, true);
+  assert.deepEqual(procurarPix(`Pague com Pix: ${PIX} Obrigado`), [PIX]);
+  // Uma chave aleatória pode ter, por acaso, o mesmo trecho que marca o fim.
+  const comFalsoFim = PIX.replace("123e4567", "6304e567");
+  assert.deepEqual(procurarPix(comFalsoFim), [comFalsoFim]);
 });
 
 test("mostra só o que mudou entre dois códigos Pix", () => {
