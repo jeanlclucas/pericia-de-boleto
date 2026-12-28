@@ -42,7 +42,7 @@ Ele também refaz as contas dos dígitos de conferência. As regras estão em `s
 
 Um remendo cobre o texto antigo com um retângulo branco e escreve por cima. O texto some da tela, mas continua no arquivo. `src/sobrepostos.ts` acha textos diferentes no mesmo lugar.
 
-Se o remendo for uma imagem, não há outro texto para comparar. Por isso `src/escondidos.ts` desenha a página duas vezes, com e sem as letras. Se quase nada muda no lugar de uma linha, ela não aparece para quem lê e não serve de prova de que o boleto está certo.
+Se o remendo for uma imagem, não há outro texto para comparar. Por isso `src/escondidos.ts` desenha a página duas vezes, com e sem as letras. Se quase nada muda no lugar de uma linha, ela não aparece para quem lê e não serve de prova de que o boleto está certo. Com a linha digitável a exigência é maior: clara ou pequena demais, ela também não vale.
 
 ## Decisões
 
@@ -68,7 +68,7 @@ Se o remendo for uma imagem, não há outro texto para comparar. Por isso `src/e
 - Mostra na tela a primeira versão e a atual. As versões do meio aparecem na lista.
 - Procura códigos e textos escondidos só nas 3 primeiras páginas.
 - Não confere se uma assinatura digital é válida.
-- Não percebe uma fonte feita para mostrar um número e registrar outro.
+- Não percebe uma fonte feita para mostrar um número e registrar outro, nem lê um número que faz parte de uma imagem.
 - Não consulta bancos. Quem confirma o beneficiário é o aplicativo do banco, na hora de pagar.
 
 O que um golpista poderia tentar, o que cada tentativa encontra e o que ainda passa estão em [Ameaças](docs/AMEACAS.md).
