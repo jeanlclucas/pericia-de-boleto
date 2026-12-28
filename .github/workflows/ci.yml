@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Permite publicar o site de novo sem um commit, pelo botão Run workflow
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -42,8 +44,8 @@ jobs:
   publicar:
     name: Publicar o site
     needs: [verificar, tela]
-    # Só publica o que passou nos testes. Enquanto o repositório é privado, esta parte é pulada.
-    if: github.event_name == 'push' && !github.event.repository.private
+    # Só publica o que está na main e passou nos testes. Num repositório privado, esta parte é pulada.
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && !github.event.repository.private
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
