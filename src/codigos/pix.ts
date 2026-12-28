@@ -65,8 +65,10 @@ export function lerPix(texto: string): Pix | null {
   if (!conta) return null;
 
   const valor = campos.get("54");
-  const centavos = valor && /^\d{1,10}(\.\d{1,2})?$/.test(valor) ? Math.round(Number(valor) * 100) : 0;
   const endereco = conta.get("25") ?? null;
+  // Um valor fora do padrão pode ser lido de outro jeito pelo banco. Melhor dizer que não entendeu.
+  if (valor && !endereco && !/^\d{1,10}(\.\d{1,2})?$/.test(valor)) return null;
+  const centavos = Math.round(Number(valor ?? 0) * 100);
   const conferencia = campos.get("63");
   return {
     recebedor: campos.get("59") ?? "",

@@ -87,7 +87,7 @@ export function lerCodigos(
       for (const escala of [...ESCALAS, ...(await escalaDaFoto(folha, width))]) {
         // Os tamanhos podem achar códigos diferentes, então os resultados se somam.
         for (const { tipo, conteudo } of await leitor(await desenhar(pdf, folha, escala))) {
-          achados.set(`${tipo}:${conteudo}`, { tipo, conteudo, pagina });
+          achados.set(`${pagina}:${tipo}:${conteudo}`, { tipo, conteudo, pagina });
         }
       }
     }

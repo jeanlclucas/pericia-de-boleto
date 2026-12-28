@@ -80,6 +80,8 @@ test("recusa o que não é um Pix", () => {
     assert.equal(lerPix(texto), null, texto);
   }
   assert.equal(lerPix(PIX.replace("BR.GOV.BCB.PIX", "BR.GOV.BCB.XXX")), null);
+  // Um banco poderia ler estes valores de outro jeito, então não dá para dizer que o Pix está sem valor.
+  for (const valor of ["123,45", "12.345"]) assert.equal(lerPix(PIX.replace("123.45", valor)), null, valor);
 });
 
 test("acha o copia e cola no meio do texto", () => {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { analisar } from "../src/analisar.ts";
+import { lerLinhaDigitavel } from "../src/codigos/boleto.ts";
 import { CONFERENCIA_PRINCIPAL, conferir, emReais } from "../src/conferir.ts";
 import { leitorNode } from "../src/leitor-node.ts";
 import { resumir } from "../src/resumo.ts";
@@ -69,6 +70,32 @@ test("avisa quando não entende um QR Code ou um copia e cola", async () => {
   // Mesmo com o resto certo, o resultado deixa de ser neutro.
   const completa = { ...analise, conferencias: [...analise.conferencias, ...achadas] };
   assert.equal(resumir(completa).titulo, "Há um detalhe para você conferir");
+});
+
+test("a linha digitável precisa estar na mesma página das barras", async () => {
+  const analise = await analisar(exemplo("original"), leitorNode);
+  const linhas = analise.versoes[0]?.texto?.linhas ?? [];
+  const lida = lerLinhaDigitavel(linhas.find((linha) => linha.texto.startsWith("00091"))?.texto ?? "");
+  assert.ok(lida);
+  const situacao = (pagina: number) =>
+    conferir(linhas, [{ tipo: "barras", conteudo: lida.barras, pagina }]).find(
+      (c) => c.assunto === CONFERENCIA_PRINCIPAL,
+    )?.situacao;
+  assert.equal(situacao(1), "confere");
+  assert.equal(situacao(2), "atencao");
+});
+
+test("avisa quando há um código de conta junto do boleto", async () => {
+  const analise = await analisar(exemplo("original"), leitorNode);
+  const linhas = analise.versoes[0]?.texto?.linhas ?? [];
+  const barras = "81770000000010936599704113107970300143370831";
+  const comLinha = "81770000000-0 01093659970-2 41131079703-9 00143370831-8";
+  const assuntos = (...partes: Parameters<typeof conferir>) => conferir(...partes).map((c) => c.assunto);
+  assert.ok(linhas[0]);
+  const outra = { ...linhas[0], texto: comLinha };
+  assert.ok(assuntos(linhas, [{ tipo: "barras", conteudo: barras, pagina: 1 }]).includes("Código de conta ou imposto"));
+  assert.ok(assuntos([...linhas, outra], []).includes("Código de conta ou imposto"));
+  assert.ok(!assuntos([outra], []).includes("Código de conta ou imposto"));
 });
 
 test("acha o texto antigo por baixo de um remendo, sem versão anterior no arquivo", async () => {

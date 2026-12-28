@@ -74,6 +74,13 @@ export function lerLinhaDigitavel(linha: string): CodigoDeBoleto | null {
   return { ...codigo, digitosCorretos: codigo.digitosCorretos && camposCorretos };
 }
 
+/** Contas de luz, água e impostos têm outro formato: 44 números nas barras e 48 na linha, começando com 8. */
+export function procurarContas(texto: string): string[] {
+  return (
+    texto.match(/(?<!\d)8(?:\d{43}(?!\d)|\d{10}[\s-]?\d(?:\s{0,5}\d{11}[\s-]?\d){3}(?!\d))/g) ?? []
+  );
+}
+
 const LINHA_DIGITAVEL =
   /(?<!\d)\d{5}[.\s]?\d{5}\s{0,5}\d{5}[.\s]?\d{6}\s{0,5}\d{5}[.\s]?\d{6}\s{0,5}\d\s{0,5}\d{14}(?!\d)/g;
 

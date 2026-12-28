@@ -5,7 +5,7 @@
  * QR Code do Pix e no texto. Quem altera só um deles deixa uma diferença.
  */
 
-import { lerBarras, procurarLinhasDigitaveis, type CodigoDeBoleto } from "./codigos/boleto.ts";
+import { lerBarras, procurarContas, procurarLinhasDigitaveis, type CodigoDeBoleto } from "./codigos/boleto.ts";
 import { lerPix, procurarPix, type Pix } from "./codigos/pix.ts";
 import { PAGINAS_DESENHADAS, type CodigoNaPagina } from "./imagens.ts";
 import type { Linha } from "./texto.ts";
@@ -87,6 +87,13 @@ function compararLinhasEBarras(
   const barrasSemPar = semPar(barras, linhas);
   const quantos = semRepetir(linhas.map((codigo) => codigo.barras)).length;
   if (linhasSemPar.length === 0 && barrasSemPar.length === 0) {
+    const aoLado = (barra: CodigoAchado) =>
+      linhas.some((linha) => linha.pagina === barra.pagina && linha.barras === barra.barras);
+    if (!barras.every(aoLado)) {
+      const detalhe =
+        "Os dois levam ao mesmo pagamento, mas não achei a linha digitável na página das barras. Veja se os números são iguais.";
+      return { situacao: "atencao", detalhe };
+    }
     const detalhe =
       quantos === 1
         ? "Os dois levam ao mesmo pagamento."
@@ -267,6 +274,14 @@ export function conferir(linhas: Linha[], codigos: CodigoNaPagina[]): Conferenci
     });
   }
   for (const um of pix) conferencias.push(...conferirPix(um, doBoleto, texto));
+  // Sozinho, um código desses é só uma conta de luz ou um imposto. Junto de um boleto, é estranho.
+  if (boletos > 0 && [texto, ...conteudos("barras")].some((lugar) => procurarContas(lugar).length > 0)) {
+    conferencias.push({
+      assunto: "Código de conta ou imposto",
+      situacao: "atencao",
+      detalhe: "Além do boleto, há um código de conta ou imposto, que este programa não confere.",
+    });
+  }
   for (const [assunto, conteudos] of [["QR Code", qrs], ["Pix copia e cola", escritos]] as const) {
     const desconhecidos = conteudos.filter((conteudo) => lerPix(conteudo) === null);
     conferencias.push(...desconhecidos.map((conteudo) => avisarCodigoDesconhecido(assunto, conteudo)));

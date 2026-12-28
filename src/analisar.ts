@@ -96,7 +96,7 @@ function compararCodigos(
   depois: CodigoNaPagina[],
 ): CodigoTrocado[] {
   const conteudos = (codigos: CodigoNaPagina[], tipo: CodigoNaPagina["tipo"]) =>
-    codigos.filter((codigo) => codigo.tipo === tipo).map((codigo) => codigo.conteudo).sort();
+    [...new Set(codigos.filter((codigo) => codigo.tipo === tipo).map((codigo) => codigo.conteudo))].sort();
   return (["barras", "qr"] as const)
     .map((tipo) => ({ versao, tipo, antes: conteudos(antes, tipo), depois: conteudos(depois, tipo) }))
     .filter((troca) => troca.antes.join("\n") !== troca.depois.join("\n"));
