@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { analisar } from "../src/analisar.ts";
 import { lerLinhaDigitavel } from "../src/codigos/boleto.ts";
 import { CONFERENCIA_PRINCIPAL, conferir, emReais } from "../src/conferir.ts";
+import { acharCopiaECola } from "../src/copia-e-cola.ts";
 import { leitorNode } from "../src/leitor-node.ts";
 import { resumir } from "../src/resumo.ts";
 import { procurarSobrepostos } from "../src/sobrepostos.ts";
@@ -83,6 +84,27 @@ test("a linha digitável precisa estar na mesma página das barras", async () =>
     )?.situacao;
   assert.equal(situacao(1), "confere");
   assert.equal(situacao(2), "atencao");
+});
+
+const PIX_FICTICIO =
+  "00020126580014br.gov.bcb.pix013600000000-0000-4000-8000-0000000000005204000053039865406150.005802BR5918LOJA FICTICIA LTDA6008CURITIBA62110507EXEMPLO63048017";
+
+test("lê um copia e cola em várias linhas", async () => {
+  const { versoes } = await analisar(exemplo("original"), leitorNode);
+  const [linha] = versoes[0]?.texto?.linhas ?? [];
+  assert.ok(linha);
+  const escrever = (...textos: string[]) =>
+    acharCopiaECola(textos.map((texto, i) => ({ ...linha, texto, x: 50, y: 480 - i * 9, altura: 7, largura: 240 })));
+  assert.deepEqual(escrever(PIX_FICTICIO), [PIX_FICTICIO]);
+  // O corte pode cair em qualquer lugar, até no espaço do nome ou no fim do código.
+  for (const corte of [30, 60, PIX_FICTICIO.indexOf(" LTDA"), PIX_FICTICIO.length - 6]) {
+    const [antes, depois] = [PIX_FICTICIO.slice(0, corte), PIX_FICTICIO.slice(corte).trimStart()];
+    assert.deepEqual(escrever(`Pix copia e cola: ${antes}`, depois, "Outro texto"), [PIX_FICTICIO], `corte em ${corte}`);
+  }
+  assert.deepEqual(escrever("00020126", PIX_FICTICIO.slice(8, 70), PIX_FICTICIO.slice(70)), [PIX_FICTICIO]);
+  // Sem o fim, ele não é válido, mas também não some.
+  assert.equal(escrever(PIX_FICTICIO.slice(0, 60), "Outro texto").length, 1);
+  assert.deepEqual(escrever("Documento 0002011234", "Outro texto"), []);
 });
 
 test("avisa quando há um código de conta junto do boleto", async () => {

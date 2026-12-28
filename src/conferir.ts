@@ -6,7 +6,8 @@
  */
 
 import { lerBarras, procurarContas, procurarLinhasDigitaveis, type CodigoDeBoleto } from "./codigos/boleto.ts";
-import { lerPix, procurarPix, type Pix } from "./codigos/pix.ts";
+import { lerPix, type Pix } from "./codigos/pix.ts";
+import { acharCopiaECola } from "./copia-e-cola.ts";
 import { PAGINAS_DESENHADAS, type CodigoNaPagina } from "./imagens.ts";
 import type { Linha } from "./texto.ts";
 
@@ -258,7 +259,7 @@ export function conferir(linhas: Linha[], codigos: CodigoNaPagina[]): Conferenci
   });
 
   const qrs = conteudos("qr");
-  const escritos = linhas.flatMap((linha) => procurarPix(linha.texto));
+  const escritos = acharCopiaECola(linhas);
   const lidos = [...qrs, ...escritos].map(lerPix).filter((pix) => pix !== null);
   const pix = [...new Map(lidos.map((p) => [JSON.stringify(p), p])).values()];
 
