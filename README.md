@@ -8,6 +8,8 @@ Lê um boleto em PDF, recupera versões anteriores guardadas no arquivo e confer
 
 Neste exemplo, o nome, o valor e o vencimento continuam iguais. Só a chave dentro do QR Code do Pix mudou, e a olho nu não dá para perceber.
 
+> **English:** Checks a boleto (a Brazilian payment slip) in PDF for signs of tampering. It recovers earlier versions stored in the file and compares the barcode, the payment number, the Pix code and the text. It runs in the browser, and the file never leaves your computer.
+
 ## O problema
 
 Em um golpe [descrito pela Kaspersky em 2024](https://www.hardware.com.br/noticias/2024-03/boletos-e-qrcode-pix-novo-golpe-frauda-pagamentos-sem-infectar-o-pc.html), o criminoso entra no e-mail da vítima e edita o boleto que já estava lá. O nome da empresa, o valor e o vencimento continuam certos. Só muda para onde vai o dinheiro.
