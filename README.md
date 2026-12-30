@@ -1,18 +1,22 @@
 # Perícia de boleto
 
-Lê um boleto em PDF, recupera versões anteriores guardadas no arquivo e confere se os códigos e o texto combinam.
+O Perícia de boleto é um site que mostra se um boleto em PDF tem sinais de alteração. Ele recupera versões anteriores guardadas dentro do próprio arquivo, compara os códigos com o texto e marca na página o que mudou.
 
-**[Experimente no navegador](https://jeanlclucas.github.io/pericia-de-boleto/)**, com um boleto fictício ou com um seu. O arquivo não sai do seu computador.
+**Feito com:** TypeScript, Node.js, pdf.js, zxing-cpp (leitura dos códigos), Vite e Playwright.
+
+**[Testar no navegador](https://jeanlclucas.github.io/pericia-de-boleto/)**, com um boleto fictício ou com um seu. O arquivo não sai do computador de quem usa.
 
 ![Boleto fictício antes e depois da alteração, com o QR Code marcado nas duas versões](docs/imagens/qr-trocado.png)
 
 Neste exemplo, o nome, o valor e o vencimento continuam iguais. Só a chave dentro do QR Code do Pix mudou, e a olho nu não dá para perceber.
 
-> **English:** Checks a boleto (a Brazilian payment slip) in PDF for signs of tampering. It recovers earlier versions stored in the file and compares the barcode, the payment number, the Pix code and the text. It runs in the browser, and the file never leaves your computer.
+> **English:** A web app that checks a boleto (a Brazilian payment slip) in PDF for signs of tampering. It recovers earlier versions stored in the file and compares the barcode, the payment number, the Pix code and the text. It runs in the browser, and the file never leaves your computer.
 
 ## O problema
 
 Em um golpe [descrito pela Kaspersky em 2024](https://www.hardware.com.br/noticias/2024-03/boletos-e-qrcode-pix-novo-golpe-frauda-pagamentos-sem-infectar-o-pc.html), o criminoso entra no e-mail da vítima e edita o boleto que já estava lá. O nome da empresa, o valor e o vencimento continuam certos. Só muda para onde vai o dinheiro.
+
+Quem recebe o boleto quase não tem como notar a troca. Mas a alteração costuma deixar rastros no arquivo, e são eles que este projeto procura.
 
 ## Como funciona
 
@@ -46,20 +50,22 @@ Um remendo cobre o texto antigo com um retângulo branco e escreve por cima. O t
 
 Se o remendo for uma imagem, não há outro texto para comparar. Por isso `src/escondidos.ts` desenha a página duas vezes, com e sem as letras. Se quase nada muda no lugar de uma linha, ela não aparece para quem lê e não serve de prova de que o boleto está certo. Com a linha digitável a exigência é maior: clara ou pequena demais, ela também não vale.
 
-## Decisões
+## Decisões do projeto
+
+Estas foram as escolhas que mais pesaram, com o motivo de cada uma.
 
 | Decisão | Motivo |
 |---|---|
-| Achar as versões com código próprio | O pdf.js mostra só a versão atual. A parte difícil do projeto é justamente chegar às outras |
-| Conferir o índice de cada versão | Procurar só a marca `%%EOF` acusaria PDFs que nunca foram alterados, como os preparados para abrir rápido na internet |
-| Dizer o que mudou, e não "é golpe" | Uma assinatura digital também acrescenta uma versão ao arquivo. O programa mostra o fato, e a pessoa decide |
-| Criar os PDFs de teste com outros programas | Se o mesmo código escrevesse e lesse os arquivos, um erro poderia esconder o outro |
-| Ler os códigos da página desenhada | É o que a câmera do celular vê. Também funciona quando o boleto é uma foto |
-| Fazer tudo no navegador | Um boleto tem nome, CPF e valor. O arquivo nunca é enviado, e uma regra da página (CSP) bloqueia conexões com outros endereços |
-| Mostrar o antes e o depois desenhados | A comparação ponto a ponto acha mudanças em qualquer parte da página, inclusive em imagens |
-| Analisar em separado, com limite de tempo | O arquivo vem de um desconhecido. Um PDF de 4 KB pode mandar fazer milhões de desenhos para travar o programa |
+| A busca pelas versões tem código próprio | O pdf.js mostra só a versão atual. A parte difícil do projeto é justamente chegar às outras |
+| O índice de cada versão também é conferido | Procurar só a marca `%%EOF` acusaria PDFs que nunca foram alterados, como os preparados para abrir rápido na internet |
+| O resultado diz o que mudou, e não "é golpe" | Uma assinatura digital também acrescenta uma versão ao arquivo. O programa mostra o fato, e a pessoa decide |
+| Os PDFs de teste são criados com outros programas | Se o mesmo código escrevesse e lesse os arquivos, um erro poderia esconder o outro |
+| Os códigos são lidos da página desenhada | É o que a câmera do celular vê. Também funciona quando o boleto é uma foto |
+| Tudo acontece no navegador | Um boleto tem nome, CPF e valor. O arquivo nunca é enviado, e uma regra da página (CSP) bloqueia conexões com outros endereços |
+| O antes e o depois aparecem desenhados | A comparação ponto a ponto acha mudanças em qualquer parte da página, inclusive em imagens |
+| A análise roda em separado, com limite de tempo | O arquivo vem de um desconhecido. Um PDF de 4 KB pode mandar fazer milhões de desenhos para travar o programa |
 
-## O que ele não faz
+## Limitações
 
 - **Não diz que um boleto é seguro.** Um golpista pode gerar um PDF do zero, com todos os dados combinando. Nesse caso, não há rastro no arquivo.
 - Não confirma quem recebe. O nome escrito no Pix é livre, e o código de barras nem traz esse nome.
@@ -75,20 +81,20 @@ Se o remendo for uma imagem, não há outro texto para comparar. Por isso `src/e
 
 O que um golpista poderia tentar, o que cada tentativa encontra e o que ainda passa estão em [Ameaças](docs/AMEACAS.md).
 
-## Rodar
+## Como rodar
 
-Precisa do Node.js 22.18 ou mais novo.
+O projeto usa o Node.js 22.18 ou mais novo.
 
 ```bash
 npm ci
 npm run dev                                 # abre a tela em http://localhost:5173
-npm run analisar -- caminho/do/boleto.pdf   # ou use pelo terminal, com a senha no fim, se houver
+npm run analisar -- caminho/do/boleto.pdf   # analisa pelo terminal, com a senha no fim, se houver
 npm test                                    # testa a análise
 npx playwright install                      # baixa os navegadores de teste, só na primeira vez
 npm run test:tela                           # testa a tela nos três navegadores
 ```
 
-Se for testar com um boleto seu, ponha o arquivo na pasta `meus-boletos/`. Ela fica fora do Git.
+Para testes com boletos de verdade, a pasta `meus-boletos/` já está fora do Git, e nada do que estiver nela vai para o repositório.
 
 ## Testes
 
